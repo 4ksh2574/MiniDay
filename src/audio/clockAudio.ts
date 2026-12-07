@@ -369,6 +369,205 @@ class ClockAudioEngine {
       this.playBellNote(ctx, n.freq, now + n.delay, n.dur, v);
     }
   }
+
+  public playBirthdayMelody(volume: number) {
+    if (volume <= 0.001) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime + 0.04;
+    const v = Math.min(1, Math.max(0, volume)) * 0.26;
+
+    // Happy Birthday in F Major (celesta / music-box notes)
+    const melody: { freq: number; beat: number; dur: number }[] = [
+      // Phrase 1: Happy birthday to you
+      { freq: 523.25, beat: 0.0, dur: 0.32 }, // C5
+      { freq: 523.25, beat: 0.28, dur: 0.22 }, // C5
+      { freq: 587.33, beat: 0.52, dur: 0.52 }, // D5
+      { freq: 523.25, beat: 1.05, dur: 0.52 }, // C5
+      { freq: 698.46, beat: 1.58, dur: 0.52 }, // F5
+      { freq: 659.25, beat: 2.12, dur: 0.95 }, // E5
+
+      // Phrase 2: Happy birthday to you
+      { freq: 523.25, beat: 3.15, dur: 0.32 }, // C5
+      { freq: 523.25, beat: 3.43, dur: 0.22 }, // C5
+      { freq: 587.33, beat: 3.67, dur: 0.52 }, // D5
+      { freq: 523.25, beat: 4.2, dur: 0.52 }, // C5
+      { freq: 783.99, beat: 4.73, dur: 0.52 }, // G5
+      { freq: 698.46, beat: 5.27, dur: 0.95 }, // F5
+
+      // Phrase 3: Happy birthday dear you
+      { freq: 523.25, beat: 6.3, dur: 0.32 }, // C5
+      { freq: 523.25, beat: 6.58, dur: 0.22 }, // C5
+      { freq: 1046.5, beat: 6.82, dur: 0.52 }, // C6
+      { freq: 880.0, beat: 7.35, dur: 0.52 }, // A5
+      { freq: 698.46, beat: 7.88, dur: 0.45 }, // F5
+      { freq: 659.25, beat: 8.35, dur: 0.45 }, // E5
+      { freq: 587.33, beat: 8.82, dur: 0.85 }, // D5
+
+      // Phrase 4: Happy birthday to you!
+      { freq: 932.33, beat: 9.75, dur: 0.32 }, // Bb5
+      { freq: 932.33, beat: 10.03, dur: 0.22 }, // Bb5
+      { freq: 880.0, beat: 10.27, dur: 0.52 }, // A5
+      { freq: 698.46, beat: 10.8, dur: 0.52 }, // F5
+      { freq: 783.99, beat: 11.33, dur: 0.52 }, // G5
+      { freq: 698.46, beat: 11.88, dur: 1.5 }, // F5
+    ];
+
+    for (const n of melody) {
+      this.playBellNote(ctx, n.freq, now + n.beat, n.dur, v);
+    }
+
+    // Warm final F-major chord shimmer
+    this.playBellNote(ctx, 349.23, now + 11.88, 1.8, v * 0.55); // F4
+    this.playBellNote(ctx, 440.0, now + 11.92, 1.8, v * 0.45); // A4
+    this.playBellNote(ctx, 523.25, now + 11.96, 1.8, v * 0.45); // C5
+  }
+
+  public playHeartTap(step: number, total: number, volume: number) {
+    if (volume <= 0.001) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime + 0.005;
+    const v = Math.min(1, Math.max(0, volume)) * 0.22;
+    const scale = [
+      523.25, // C5
+      587.33, // D5
+      659.25, // E5
+      698.46, // F5
+      783.99, // G5
+      880.0, // A5
+      987.77, // B5
+      1046.5, // C6
+    ];
+    const progress = Math.min(1, Math.max(0, step / Math.max(1, total)));
+    const idx = Math.min(
+      scale.length - 1,
+      Math.floor(progress * (scale.length - 1))
+    );
+    const freq = scale[idx] * (0.98 + (step % 4) * 0.015);
+    this.playBellNote(ctx, freq, now, 0.24, v);
+  }
+
+  public playHeartComplete(volume: number) {
+    if (volume <= 0.001) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime + 0.01;
+    const v = Math.min(1, Math.max(0, volume)) * 0.28;
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+    notes.forEach((f, i) => {
+      this.playBellNote(ctx, f, now + i * 0.07, 0.55, v);
+    });
+  }
+
+  public playCandleBlow(volume: number) {
+    if (volume <= 0.001) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime + 0.005;
+    const v = Math.min(1, Math.max(0, volume));
+
+    // Soft breath whoosh via filtered noise
+    this.triggerNoiseBurst(ctx, now, 0.22, 'bandpass', 620, 1.1, 0.35 * v);
+    this.triggerBodyPulse(ctx, now + 0.04, 'sine', 480, 260, 0.09, 0.14 * v);
+  }
+
+  public playCardOpen(volume: number) {
+    if (volume <= 0.001) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime + 0.01;
+    const v = Math.min(1, Math.max(0, volume));
+    this.triggerNoiseBurst(ctx, now, 0.09, 'highpass', 2200, 0.8, 0.14 * v);
+    this.playBellNote(ctx, 698.46, now + 0.04, 0.45, 0.2 * v);
+    this.playBellNote(ctx, 880.0, now + 0.12, 0.55, 0.2 * v);
+    this.playBellNote(ctx, 1046.5, now + 0.21, 0.75, 0.24 * v);
+  }
+
+  public playMagicShopChime(volume: number) {
+    if (volume <= 0.001) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime + 0.01;
+    const v = Math.min(1, Math.max(0, volume)) * 0.22;
+    const notes = [587.33, 739.99, 880.0, 1108.73, 1318.51]; // D major 9 dreamy sparkle
+    notes.forEach((f, i) => {
+      this.playBellNote(ctx, f, now + i * 0.08, 0.7, v);
+    });
+  }
+
+  public playFinalHourChime(volume: number) {
+    if (volume <= 0.001) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime + 0.02;
+    const v = Math.min(1, Math.max(0, volume)) * 0.24;
+    // Gentle 11 PM anticipation chime (warm lavender celesta chord)
+    const notes = [
+      { freq: 523.25, delay: 0.0, dur: 0.75 },
+      { freq: 659.25, delay: 0.14, dur: 0.75 },
+      { freq: 783.99, delay: 0.28, dur: 0.85 },
+      { freq: 987.77, delay: 0.42, dur: 1.05 },
+      { freq: 1174.66, delay: 0.56, dur: 1.3 },
+    ];
+    for (const n of notes) {
+      this.playBellNote(ctx, n.freq, now + n.delay, n.dur, v);
+    }
+  }
+
+  public playFireworkBurst(volume: number) {
+    if (volume <= 0.001) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime + 0.008;
+    const v = Math.min(1, Math.max(0, volume));
+
+    // Soft celebratory shell pop + high crackle shimmer
+    this.triggerBodyPulse(ctx, now, 'sine', 190, 52, 0.16, 0.26 * v);
+    this.triggerNoiseBurst(ctx, now + 0.01, 0.22, 'bandpass', 1450, 0.9, 0.26 * v);
+    this.triggerNoiseBurst(ctx, now + 0.05, 0.24, 'highpass', 3800, 1.1, 0.16 * v);
+
+    // Sparkling high starlight bells
+    const sparkles = [1318.51, 1567.98, 2093.0];
+    sparkles.forEach((f, i) => {
+      this.playBellNote(ctx, f, now + 0.04 + i * 0.05, 0.36, 0.12 * v);
+    });
+  }
+
+  public playGrandMidnightFanfare(volume: number) {
+    if (volume <= 0.001) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime + 0.03;
+    const v = Math.min(1, Math.max(0, volume)) * 0.26;
+    const notes = [
+      { freq: 523.25, delay: 0.0, dur: 0.9 }, // C5
+      { freq: 659.25, delay: 0.11, dur: 0.9 }, // E5
+      { freq: 783.99, delay: 0.22, dur: 0.95 }, // G5
+      { freq: 987.77, delay: 0.33, dur: 1.0 }, // B5
+      { freq: 1046.5, delay: 0.45, dur: 1.25 }, // C6
+      { freq: 1318.51, delay: 0.62, dur: 1.4 }, // E6
+      { freq: 1567.98, delay: 0.78, dur: 1.6 }, // G6
+      { freq: 2093.0, delay: 0.98, dur: 2.0 }, // C7
+    ];
+
+    for (const n of notes) {
+      this.playBellNote(ctx, n.freq, now + n.delay, n.dur, v);
+    }
+
+    // Celebratory firework pop accent
+    this.triggerBodyPulse(ctx, now + 0.45, 'sine', 180, 50, 0.18, 0.22 * v);
+    this.triggerNoiseBurst(ctx, now + 0.47, 0.24, 'highpass', 2600, 0.9, 0.18 * v);
+  }
 }
 
 export const clockAudio = new ClockAudioEngine();
