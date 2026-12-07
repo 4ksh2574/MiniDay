@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { PointerEvent, useEffect, useRef, useState } from 'react';
 
 interface FlipUnitProps {
   value: number;
@@ -21,7 +21,15 @@ export function FlipUnit({
   const [current, setCurrent] = useState(formatted);
   const [previous, setPrevious] = useState(formatted);
   const [flipKey, setFlipKey] = useState(0);
+  const [magnet, setMagnet] = useState({
+    rx: 0,
+    ry: 0,
+    tx: 0,
+    ty: 0,
+    hovered: false,
+  });
   const isFirstRender = useRef(true);
+  const cardRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (isFirstRender.current) {
@@ -38,6 +46,29 @@ export function FlipUnit({
     }
   }, [formatted, current]);
 
+  const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const el = cardRef.current;
+    if (!el) return;
+
+    const rect = el.getBoundingClientRect();
+    const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2; // -1 to 1
+    const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2; // -1 to 1
+
+    setMagnet({
+      rx: -ny * 7, // tilt up/down toward pointer
+      ry: nx * 8, // tilt left/right toward pointer
+      tx: nx * 4, // subtle magnetic pull
+      ty: ny * 4,
+      hovered: true,
+    });
+  };
+
+  const handlePointerLeave = () => {
+    setMagnet({ rx: 0, ry: 0, tx: 0, ty: 0, hovered: false });
+  };
+
   const digitColor = accent
     ? 'text-[#D94E67] dark:text-[#FF9BB0]'
     : 'text-[#36222C] dark:text-[#FDF2EC]';
@@ -52,13 +83,24 @@ export function FlipUnit({
 
   return (
     <div className="flex flex-col items-center gap-3 select-none">
-      {/* Split-flap housing */}
+      {/* Magnetic Hover Tilt & Scale Housing */}
       <div
-        className="relative w-[78px] h-[96px] sm:w-[116px] sm:h-[138px] md:w-[144px] md:h-[168px] lg:w-[164px] lg:h-[192px] rounded-2xl sm:rounded-3xl p-1 sm:p-1.5 bg-[#EFE2DA] dark:bg-[#140D1B] border border-[#E2CFC4] dark:border-[#3E2E4E] shadow-[0_12px_28px_-10px_rgba(78,42,58,0.18)] dark:shadow-[0_14px_30px_-10px_rgba(0,0,0,0.55)]"
-        style={{ perspective: '900px' }}
+        ref={cardRef}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
         aria-label={`${formatted} ${label}`}
+        className="relative w-[78px] h-[96px] sm:w-[116px] sm:h-[138px] md:w-[144px] md:h-[168px] lg:w-[164px] lg:h-[192px] rounded-2xl sm:rounded-3xl p-1 sm:p-1.5 bg-[#EFE2DA] dark:bg-[#140D1B] border border-[#E2CFC4] dark:border-[#3E2E4E] shadow-[0_12px_28px_-10px_rgba(78,42,58,0.18)] dark:shadow-[0_14px_30px_-10px_rgba(0,0,0,0.55)] will-change-transform cursor-default"
+        style={{
+          transform: `perspective(900px) translate3d(${magnet.tx}px, ${magnet.ty}px, 0) rotateX(${magnet.rx}deg) rotateY(${magnet.ry}deg) scale(${magnet.hovered ? 1.04 : 1})`,
+          transition: magnet.hovered
+            ? 'transform 90ms cubic-bezier(0.16, 1, 0.3, 1)'
+            : 'transform 260ms cubic-bezier(0.16, 1, 0.3, 1)',
+        }}
       >
-        <div className="relative w-full h-full rounded-[14px] sm:rounded-[20px] overflow-hidden border border-[#E6D6CC] dark:border-[#423254]">
+        <div
+          className="relative w-full h-full rounded-[14px] sm:rounded-[20px] overflow-hidden border border-[#E6D6CC] dark:border-[#423254]"
+          style={{ perspective: '900px' }}
+        >
           {/* Static Top Half: shows NEW value */}
           <div
             className={`absolute inset-x-0 top-0 h-1/2 overflow-hidden ${cardSurfaceTop} border-b border-[#E5D4CA] dark:border-[#1A1224]`}

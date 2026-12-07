@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { clockAudio } from './audio/clockAudio';
 import { FlipUnit } from './components/FlipUnit';
+import { StorybookParticles } from './components/StorybookParticles';
+import doomsdayBgImg from './assets/images/doomsday_bg_styled_1796647072566.jpg';
 
 // Exact target: 12:00 AM December 8, 2026 IST (UTC+05:30)
 const TARGET_EPOCH_MS = Date.parse('2026-12-08T00:00:00+05:30');
@@ -149,7 +151,7 @@ export default function App() {
       {!bgError ? (
         <>
           <img
-            src="/src/assets/images/doomsday_bg_clean.jpg"
+            src={doomsdayBgImg}
             alt=""
             aria-hidden="true"
             referrerPolicy="no-referrer"
@@ -163,7 +165,7 @@ export default function App() {
             className="absolute inset-0 flex justify-center pointer-events-none"
           >
             <img
-              src="/src/assets/images/doomsday_bg_clean.jpg"
+              src={doomsdayBgImg}
               alt="Countdown background"
               referrerPolicy="no-referrer"
               className="h-full w-full max-w-3xl object-cover object-[50%_10%] sm:[mask-image:linear-gradient(to_right,transparent,black_14%,black_86%,transparent)]"
@@ -182,6 +184,9 @@ export default function App() {
         aria-hidden="true"
         className="absolute inset-0 bg-gradient-to-t from-[#160D14]/92 via-[#160D14]/35 via-45% to-[#160D14]/20 pointer-events-none"
       />
+
+      {/* Magical Storybook Particles (z-10, strictly behind z-20 clock units) */}
+      <StorybookParticles />
 
       {/* Minimal Floating Sound Control */}
       <button
