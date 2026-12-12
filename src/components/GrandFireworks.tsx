@@ -38,10 +38,10 @@ interface GrandFireworksProps {
 }
 
 const FIREWORK_PALETTES = [
-  ['#C49BFF', '#EAD6FF', '#FFFFFF'], // Borahae Lavender
-  ['#FFE08A', '#FFF4CE', '#FFB86C'], // Golden Hour
-  ['#FF9BB0', '#FFD4E0', '#FFF6FA'], // Blush Rose
-  ['#9AE3C8', '#D7FFF0', '#C49BFF'], // Mint & Violet
+  ['#EF4444', '#FECACA', '#FFFFFF'], // Crimson Red
+  ['#FBBF24', '#FEF08A', '#FB923C'], // Victory Gold
+  ['#34D399', '#A7F3D0', '#FBBF24'], // Emerald & Gold
+  ['#FB7185', '#FECDD3', '#FFFDF7'], // Celebration Rose
 ];
 
 export function GrandFireworks({

@@ -1,4 +1,4 @@
-export type SoundProfile = 'flip' | 'watch' | 'wood';
+export type SoundProfile = 'doomsday' | 'flip' | 'watch' | 'wood';
 
 interface TickOptions {
   profile: SoundProfile;
@@ -152,7 +152,56 @@ class ClockAudioEngine {
     const now = ctx.currentTime + 0.004;
     const v = Math.min(1, Math.max(0, volume));
 
-    if (profile === 'flip') {
+    if (profile === 'doomsday') {
+      // Exact Doomsday Clock tick-tock: heavy sub-bass horological thud + crisp brass escapement click
+      this.triggerBodyPulse(
+        ctx,
+        now,
+        'sine',
+        isEvenSecond ? 124 : 108,
+        isEvenSecond ? 44 : 39,
+        0.088,
+        0.62 * v
+      );
+      this.triggerNoiseBurst(
+        ctx,
+        now,
+        0.014,
+        'bandpass',
+        isEvenSecond ? 2450 : 1980,
+        2.5,
+        0.68 * v
+      );
+      this.triggerNoiseBurst(
+        ctx,
+        now,
+        0.007,
+        'highpass',
+        3900,
+        0.9,
+        0.28 * v
+      );
+
+      // Resonant dark metallic chamber ring + mechanical stop-pin settle (+16ms)
+      this.triggerBodyPulse(
+        ctx,
+        now + 0.012,
+        'triangle',
+        isEvenSecond ? 415 : 370,
+        isEvenSecond ? 392 : 349,
+        0.075,
+        0.15 * v
+      );
+      this.triggerNoiseBurst(
+        ctx,
+        now + 0.018,
+        0.018,
+        'bandpass',
+        isEvenSecond ? 1420 : 1260,
+        1.9,
+        0.34 * v
+      );
+    } else if (profile === 'flip') {
       // Stage 1: Crisp escapement release
       this.triggerNoiseBurst(
         ctx,

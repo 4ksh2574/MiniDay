@@ -9,7 +9,7 @@ interface CakeCandlesGameProps {
 }
 
 const CANDLE_X_POSITIONS = [74, 107, 140, 173, 206];
-const CANDLE_COLORS = ['#FF9BB0', '#FFE08A', '#B8E3D0', '#C9B8FF', '#FFB899'];
+const CANDLE_COLORS = ['#EF4444', '#FBBF24', '#FB7185', '#34D399', '#FCA5A5'];
 
 export function CakeCandlesGame({
   soundEnabled,
@@ -163,8 +163,8 @@ export function CakeCandlesGame({
       {/* Box-free open cake stage so no box appears around the candles */}
       <div className="flex flex-col items-center gap-5">
         <div className="space-y-1.5">
-          <p className="font-display text-xs sm:text-sm font-medium tracking-wide text-[#FFD4E0] drop-shadow">
-            Midnight Ritual · Step 2 of 2
+          <p className="font-display text-xs sm:text-sm font-medium tracking-wide text-[#FECACA] drop-shadow">
+            MissionJEET Celebration · Step 2 of 2
           </p>
           <h1
             className="font-display font-bold text-white text-balance leading-tight drop-shadow-[0_3px_14px_rgba(0,0,0,0.65)]"
@@ -172,9 +172,9 @@ export function CakeCandlesGame({
           >
             Make a Wish & Blow the Candles
           </h1>
-          <p className="text-sm sm:text-base text-[#FFE7F0]/90 drop-shadow">
+          <p className="text-sm sm:text-base text-[#FEE2E2]/90 drop-shadow">
             {litCount === 0
-              ? 'All wishes locked in — opening your Birthday Card!'
+              ? 'All wishes locked in — opening your MissionJEET Card!'
               : 'Tap each glowing flame to blow it out (or blow into your mic)'}
           </p>
         </div>
@@ -359,7 +359,7 @@ export function CakeCandlesGame({
 
         {/* Status & Controls */}
         <div className="flex flex-col items-center gap-3 w-full">
-          <p className="font-mono-tabular text-xs font-medium text-[#FFD4E0] drop-shadow">
+          <p className="font-mono-tabular text-xs font-medium text-[#FECACA] drop-shadow">
             Candles blown out: {blownCount} / {litCandles.length}
           </p>
 
@@ -368,7 +368,7 @@ export function CakeCandlesGame({
               <button
                 type="button"
                 onClick={() => void extinguishNextOrSpecific()}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-[#FF9BB0] hover:bg-[#FF859F] text-[#231629] shadow-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF9BB0]"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-[#EF4444] hover:bg-[#DC2626] text-white shadow-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF4444]"
               >
                 <Wind className="w-4 h-4 shrink-0" />
                 <span>Blow Candle</span>
@@ -379,10 +379,10 @@ export function CakeCandlesGame({
               <button
                 type="button"
                 onClick={handleToggleMic}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border backdrop-blur-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF9BB0] ${
+                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border backdrop-blur-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF4444] ${
                   micActive
-                    ? 'bg-[#FFE08A]/25 border-[#FFE08A] text-[#FFE08A]'
-                    : 'bg-[#231520]/70 hover:bg-[#231520]/90 border-white/25 text-[#FFF1F5]'
+                    ? 'bg-[#FBBF24]/25 border-[#FBBF24] text-[#FBBF24]'
+                    : 'bg-[#180E12]/75 hover:bg-[#180E12]/92 border-white/25 text-[#FEF2F2]'
                 }`}
               >
                 {micActive ? (
@@ -396,7 +396,7 @@ export function CakeCandlesGame({
           </div>
 
           {micError && (
-            <p className="text-xs text-[#FFD4E0]/95 drop-shadow max-w-xs">
+            <p className="text-xs text-[#FECACA]/95 drop-shadow max-w-xs">
               {micError}
             </p>
           )}

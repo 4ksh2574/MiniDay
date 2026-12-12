@@ -114,13 +114,13 @@ export function HeartFillGame({
   const fillTopY = 178 - progress * 160;
 
   const statusText = completed
-    ? '보라해 💜 Overflowing with birthday love!'
+    ? 'Mission Accomplished! ★ Overflowing with birthday cheer!'
     : clicks === 0
       ? 'Tap rapidly on the heart 50 times to fill it up'
       : clicks < 18
         ? 'Keep tapping fast!'
         : clicks < 36
-          ? 'Halfway full — keep going!'
+          ? 'Halfway full — keep the momentum going!'
           : 'Almost bursting — just a few more!';
 
   return (
@@ -130,8 +130,8 @@ export function HeartFillGame({
     >
       <div className="flex flex-col items-center gap-6">
         <div className="space-y-1.5">
-          <p className="font-display text-xs sm:text-sm font-medium tracking-wide text-[#FFD4E0] drop-shadow">
-            Midnight Ritual · Step 1 of 2
+          <p className="font-display text-xs sm:text-sm font-medium tracking-wide text-[#FECACA] drop-shadow">
+            MissionJEET Celebration · Step 1 of 2
           </p>
           <h1
             className="font-display font-bold text-white text-balance leading-tight drop-shadow-[0_3px_14px_rgba(0,0,0,0.65)]"
@@ -139,7 +139,7 @@ export function HeartFillGame({
           >
             Fill the Birthday Heart
           </h1>
-          <p className="text-sm sm:text-base text-[#FFE7F0]/90 drop-shadow">
+          <p className="text-sm sm:text-base text-[#FEE2E2]/90 drop-shadow">
             {statusText}
           </p>
         </div>
@@ -254,11 +254,11 @@ export function HeartFillGame({
                 key={p.id}
                 aria-hidden="true"
                 className={`animate-heart-pop absolute pointer-events-none font-display font-bold text-sm drop-shadow ${
-                  p.isPurple ? 'text-[#DFBFFF]' : 'text-[#FFE2EC]'
+                  p.isPurple ? 'text-[#FECACA]' : 'text-[#FDE68A]'
                 }`}
                 style={{ left: `${p.x}px`, top: `${p.y}px` }}
               >
-                {p.isPurple ? '+1 💜' : '+1 ♥'}
+                {p.isPurple ? '+1 ★' : '+1 ♥'}
               </span>
             ))}
           </button>
@@ -268,7 +268,7 @@ export function HeartFillGame({
         <div className="w-full max-w-xs">
           <div className="w-full h-2.5 rounded-full bg-white/20 overflow-hidden border border-white/20">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#FF9BB0] to-[#FFE08A] transition-[width] duration-150 ease-out"
+              className="h-full rounded-full bg-gradient-to-r from-[#EF4444] to-[#FBBF24] transition-[width] duration-150 ease-out"
               style={{ width: `${progress * 100}%` }}
             />
           </div>

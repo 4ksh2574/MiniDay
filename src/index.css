@@ -14,15 +14,15 @@
   }
 
   body {
-    background-color: #fff7f2;
-    color: #36222c;
+    background-color: #0b0d13;
+    color: #f8fafc;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   html.dark body {
-    background-color: #1c1424;
-    color: #fdf2ec;
+    background-color: #0b0d13;
+    color: #f8fafc;
   }
 }
 

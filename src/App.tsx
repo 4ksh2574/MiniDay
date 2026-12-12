@@ -10,11 +10,11 @@ import { BirthdayConfetti } from './components/BirthdayConfetti';
 import { BirthdayCardFullscreen } from './components/BirthdayCardFullscreen';
 import doomsdayBgImg from './assets/images/doomsday_bg_styled_1796647072566.jpg';
 
-// Exact target: 12:00 AM December 8, 2026 IST (UTC+05:30)
-const TARGET_EPOCH_MS = Date.parse('2026-12-08T00:00:00+05:30');
-// 11:00 PM Dec 7, 2026 IST (Final Hour special mode)
+// Exact target: 12:00 AM December 14, 2026 IST (UTC+05:30)
+const TARGET_EPOCH_MS = Date.parse('2026-12-14T00:00:00+05:30');
+// 11:00 PM Dec 13, 2026 IST (Final Hour special mode)
 const FINAL_HOUR_START_MS = TARGET_EPOCH_MS - 60 * 60 * 1000;
-// 1:00 AM Dec 8, 2026 IST (End of 12 AM – 1 AM Grand Celebration window)
+// 1:00 AM Dec 14, 2026 IST (End of 12 AM – 1 AM Grand Celebration window)
 const GRAND_HOUR_END_MS = TARGET_EPOCH_MS + 60 * 60 * 1000;
 
 type ExperiencePhase = 'countdown' | 'intro' | 'heart' | 'cake' | 'card';
@@ -34,10 +34,10 @@ interface FloatingWish {
 }
 
 const FINAL_HOUR_WHISPERS = [
-  'Lighting up the Purple Ocean before 12:00 AM IST 💜',
-  'Magic Shop doors open for Mini at midnight ✨',
+  'The final hour before 12:00 AM IST is ticking down ⚡',
+  'Midnight celebration unlocks at 12:00 AM ✨',
   'Less than an hour until Happy Mini 🎐 Day begins 💓',
-  'Send a purple star while the final minutes tick down 🌷',
+  'Send a victory star while the final minutes tick down ★',
 ];
 
 function getTimeBreakdown(nowMs: number): TimeBreakdown {
@@ -53,26 +53,11 @@ function getTimeBreakdown(nowMs: number): TimeBreakdown {
   };
 }
 
-function BtsArmyCrest({ className = 'w-5 h-4' }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 40 32"
-      fill="currentColor"
-      aria-hidden="true"
-      className={className}
-    >
-      <polygon points="8,4 18,9 18,23 8,28" />
-      <polygon points="32,4 22,9 22,23 32,28" />
-    </svg>
-  );
-}
-
 export default function App() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [phase, setPhase] = useState<ExperiencePhase>('countdown');
-  const [bgError, setBgError] = useState(false);
   const [floatingWishes, setFloatingWishes] = useState<FloatingWish[]>([]);
 
   const breakdown = useMemo(() => getTimeBreakdown(nowMs), [nowMs]);
@@ -162,7 +147,7 @@ export default function App() {
     }
   }, [isFinalHour]);
 
-  // Trigger mechanical clock clicks during countdown (plus final 5-second sparkle)
+  // Trigger exact Doomsday Clock tick-tock sounds during countdown
   useEffect(() => {
     const prev = prevBreakdownRef.current;
     prevBreakdownRef.current = breakdown;
@@ -186,8 +171,8 @@ export default function App() {
     if (breakdown.days !== prev.days) extraFlips += 1;
 
     clockAudio.playTick({
-      profile: 'flip',
-      volume: 0.78,
+      profile: 'doomsday',
+      volume: 0.85,
       isEvenSecond: breakdown.seconds % 2 === 0,
       extraFlips,
     });
@@ -224,8 +209,8 @@ export default function App() {
       const ok = await unlockAudio();
       if (ok && phase === 'countdown') {
         clockAudio.playTick({
-          profile: 'flip',
-          volume: 0.78,
+          profile: 'doomsday',
+          volume: 0.85,
           isEvenSecond: true,
           extraFlips: 0,
         });
@@ -236,9 +221,9 @@ export default function App() {
     setSoundEnabled(false);
   }, [soundEnabled, audioUnlocked, phase, unlockAudio]);
 
-  const handleSendPurpleWish = useCallback(async () => {
+  const handleSendVictorySpark = useCallback(async () => {
     const id = ++wishIdRef.current;
-    const symbols = ['💜', '✨', '🎐', '💓'];
+    const symbols = ['★', '✨', '♥', '🔥'];
     const symbol = symbols[id % symbols.length];
     const offsetX = Math.round((Math.random() - 0.5) * 90);
 
@@ -300,61 +285,48 @@ export default function App() {
     ];
 
   return (
-    <main
-      className={`relative h-dvh w-screen overflow-hidden bg-[#170F24] select-none flex flex-col ${
-        phase === 'countdown' ? 'justify-end' : 'justify-center'
-      }`}
-    >
-      {/* Full-Screen Blurred Ambient Fill from Background Image */}
-      {!bgError ? (
-        <>
-          <img
-            src={doomsdayBgImg}
-            alt=""
-            aria-hidden="true"
-            referrerPolicy="no-referrer"
-            onError={() => setBgError(true)}
-            className="absolute inset-0 w-full h-full object-cover object-center scale-110 blur-2xl opacity-55 pointer-events-none"
-          />
-
-          {/* Crisp Centered Portrait Blending Seamlessly into Full Screen */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 flex justify-center pointer-events-none"
-          >
-            <img
-              src={doomsdayBgImg}
-              alt="Countdown background"
-              referrerPolicy="no-referrer"
-              className="h-full w-full max-w-3xl object-cover object-[50%_10%] sm:[mask-image:linear-gradient(to_right,transparent,black_14%,black_86%,transparent)]"
-            />
-          </div>
-        </>
-      ) : (
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-b from-[#2E1A47] via-[#211234] to-[#130A20]"
-        />
-      )}
-
-      {/* Measured Borahae Violet-Plum Contrast Scrim */}
+    <main className="relative h-dvh w-screen overflow-hidden bg-[#0B0D13] select-none flex flex-col justify-center">
+      {/* Deep Obsidian Slate Backdrop with Red Atmospheric Accents */}
       <div
         aria-hidden="true"
-        className={`absolute inset-0 pointer-events-none transition-colors duration-500 ${
-          phase === 'countdown'
-            ? isFinalHour
-              ? 'bg-gradient-to-t from-[#190B2A]/94 via-[#23103A]/44 via-50% to-[#160C24]/25'
-              : 'bg-gradient-to-t from-[#160C24]/92 via-[#1B0F2C]/38 via-45% to-[#160C24]/25'
-            : isGrandHour
-              ? 'bg-[#170A28]/64'
-              : 'bg-[#160C24]/58'
+        className={`absolute inset-0 pointer-events-none transition-opacity duration-700 ${
+          isGrandHour
+            ? 'bg-gradient-to-b from-[#1D0C12] via-[#120C14] to-[#08090E]'
+            : isFinalHour
+              ? 'bg-gradient-to-b from-[#200D14] via-[#130C15] to-[#08090E]'
+              : 'bg-gradient-to-b from-[#160C11] via-[#0F0D14] to-[#07080D]'
         }`}
       />
 
-      {/* Magical Storybook & Borahae Particles (z-10, behind interactive stages) */}
+      {/* Subtle STEM Blueprint Coordinate Grid */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none opacity-65"
+        style={{
+          backgroundImage:
+            'linear-gradient(to right, rgba(248, 113, 113, 0.055) 1px, transparent 1px), linear-gradient(to bottom, rgba(248, 113, 113, 0.055) 1px, transparent 1px)',
+          backgroundSize: '48px 48px',
+        }}
+      />
+
+      {/* Ambient Crimson Red & Warm Gold Glows */}
+      <div
+        aria-hidden="true"
+        className="absolute -top-32 left-1/2 -translate-x-1/2 w-[90vw] max-w-4xl h-[420px] rounded-full bg-[#DC2626]/22 blur-[120px] pointer-events-none"
+      />
+      <div
+        aria-hidden="true"
+        className="absolute -bottom-32 left-1/4 w-[60vw] max-w-2xl h-[340px] rounded-full bg-[#EF4444]/14 blur-[110px] pointer-events-none"
+      />
+      <div
+        aria-hidden="true"
+        className="absolute bottom-10 right-1/5 w-[45vw] max-w-xl h-[280px] rounded-full bg-[#F59E0B]/12 blur-[110px] pointer-events-none"
+      />
+
+      {/* Floating Starlight Particles (z-10, behind interactive stages) */}
       <StorybookParticles mode={particleMode} />
 
-      {/* Celebratory Confetti Cannon on Birthday Card */}
+      {/* Celebratory Confetti Cannon on Final Card */}
       {phase === 'card' && <BirthdayConfetti />}
 
       {/* Minimal Top-Right Floating Sound Control */}
@@ -363,10 +335,10 @@ export default function App() {
           type="button"
           onClick={handleToggleSound}
           aria-label={soundActive ? 'Mute audio' : 'Enable audio'}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold backdrop-blur-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C89BFF] ${
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold backdrop-blur-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF4444] ${
             soundActive
-              ? 'bg-[#C49BFF]/92 hover:bg-[#B482FF] text-[#1D0F30]'
-              : 'bg-[#1C102B]/78 hover:bg-[#1C102B]/92 text-[#F5ECFF] border border-[#D4B8FF]/30'
+              ? 'bg-[#EF4444]/95 hover:bg-[#DC2626] text-white'
+              : 'bg-[#18141C]/84 hover:bg-[#18141C]/96 text-[#FEE2E2] border border-[#EF4444]/35'
           }`}
         >
           {soundActive ? (
@@ -380,28 +352,28 @@ export default function App() {
         </button>
       </div>
 
-      {/* Stage 1: BTS ARMY Full-Screen Split-Flap Countdown */}
+      {/* Stage 1: Clean Full-Screen Split-Flap Countdown */}
       {phase === 'countdown' && (
-        <div className="relative z-20 w-full max-w-5xl mx-auto px-4 pb-8 sm:pb-12 md:pb-14 flex flex-col items-center text-center gap-4 sm:gap-5">
-          {/* Subtle Borahae Glow Behind Clock Tiles (warmer & stronger after 11 PM IST) */}
+        <div className="relative z-20 w-full max-w-5xl mx-auto px-4 py-8 flex flex-col items-center text-center gap-6">
+          {/* Subtle Crimson & Gold Glow Behind Clock Tiles */}
           <div
             aria-hidden="true"
-            className={`absolute bottom-6 left-1/2 -translate-x-1/2 w-[88%] max-w-2xl h-44 rounded-full blur-3xl pointer-events-none transition-opacity duration-500 ${
+            className={`absolute top-1/2 -translate-y-1/2 left-1/2 -translate-x-1/2 w-[88%] max-w-2xl h-44 rounded-full blur-3xl pointer-events-none transition-opacity duration-500 ${
               isFinalHour
-                ? 'bg-gradient-to-r from-[#9D6BFF]/35 via-[#FFE08A]/25 to-[#FF9BB0]/30'
-                : 'bg-[#9D6BFF]/22'
+                ? 'bg-gradient-to-r from-[#DC2626]/35 via-[#FBBF24]/24 to-[#EF4444]/30'
+                : 'bg-[#DC2626]/24'
             }`}
           />
 
           {/* Special After-11 PM IST Final Hour Header */}
           {isFinalHour && (
             <div className="relative space-y-1 max-w-lg px-2">
-              <p className="font-display text-sm sm:text-base font-semibold text-[#FFE08A] drop-shadow-[0_2px_10px_rgba(0,0,0,0.75)]">
+              <p className="font-display text-sm sm:text-base font-semibold text-[#FBBF24] drop-shadow-[0_2px_10px_rgba(0,0,0,0.75)]">
                 {breakdown.totalSeconds <= 60
-                  ? 'Final Minute to Mini Day ✨'
-                  : 'Magic Shop Final Hour · After 11 PM 💜'}
+                  ? 'Final Minute to Midnight ✨'
+                  : 'Final Hour · After 11 PM ⚡'}
               </p>
-              <p className="text-xs sm:text-sm text-[#F5E8FF]/92 drop-shadow-[0_1px_6px_rgba(0,0,0,0.75)]">
+              <p className="text-xs sm:text-sm text-[#FEE2E2]/92 drop-shadow-[0_1px_6px_rgba(0,0,0,0.75)]">
                 {activeWhisper}
               </p>
             </div>
@@ -412,7 +384,7 @@ export default function App() {
 
             <span
               aria-hidden="true"
-              className={`font-display font-bold text-3xl sm:text-5xl md:text-6xl text-[#EAD9FF] pt-7 sm:pt-10 md:pt-13 drop-shadow transition-opacity duration-200 ${
+              className={`font-display font-bold text-3xl sm:text-5xl md:text-6xl text-[#FECACA] pt-7 sm:pt-10 md:pt-13 drop-shadow transition-opacity duration-200 ${
                 breakdown.seconds % 2 === 0 ? 'opacity-90' : 'opacity-50'
               }`}
             >
@@ -423,7 +395,7 @@ export default function App() {
 
             <span
               aria-hidden="true"
-              className={`font-display font-bold text-3xl sm:text-5xl md:text-6xl text-[#EAD9FF] pt-7 sm:pt-10 md:pt-13 drop-shadow transition-opacity duration-200 ${
+              className={`font-display font-bold text-3xl sm:text-5xl md:text-6xl text-[#FECACA] pt-7 sm:pt-10 md:pt-13 drop-shadow transition-opacity duration-200 ${
                 breakdown.seconds % 2 === 0 ? 'opacity-90' : 'opacity-50'
               }`}
             >
@@ -434,7 +406,7 @@ export default function App() {
 
             <span
               aria-hidden="true"
-              className={`font-display font-bold text-3xl sm:text-5xl md:text-6xl text-[#C89BFF] pt-7 sm:pt-10 md:pt-13 drop-shadow transition-opacity duration-200 ${
+              className={`font-display font-bold text-3xl sm:text-5xl md:text-6xl text-[#F87171] pt-7 sm:pt-10 md:pt-13 drop-shadow transition-opacity duration-200 ${
                 breakdown.seconds % 2 === 0 ? 'opacity-100' : 'opacity-55'
               }`}
             >
@@ -445,7 +417,7 @@ export default function App() {
               {isFinalTenSeconds && (
                 <div
                   aria-hidden="true"
-                  className="animate-final-pulse absolute -inset-2 rounded-3xl bg-[#FFE08A]/30 blur-xl pointer-events-none"
+                  className="animate-final-pulse absolute -inset-2 rounded-3xl bg-[#FBBF24]/35 blur-xl pointer-events-none"
                 />
               )}
               <FlipUnit
@@ -457,41 +429,30 @@ export default function App() {
             </div>
           </div>
 
-          <div className="relative flex flex-col items-center gap-3">
-            <div className="flex items-center justify-center gap-2 text-xs sm:text-sm font-medium tracking-wide text-[#F3E8FF]/95 drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)]">
-              <BtsArmyCrest className="w-5 h-4 text-[#C89BFF]" />
-              <span className="font-display">
-                {isFinalHour
-                  ? 'Final Hour Countdown · 12:00 AM Dec 8, 2026 IST 💜'
-                  : 'ARMY Borahae Countdown · 12:00 AM Dec 8, 2026 IST 💜'}
-              </span>
-            </div>
-
-            {/* Interactive 11 PM Wish Sparkle Control */}
-            {isFinalHour && (
-              <div className="relative flex items-center justify-center">
-                {floatingWishes.map((wish) => (
-                  <span
-                    key={wish.id}
-                    aria-hidden="true"
-                    className="animate-wish-float absolute -top-3 pointer-events-none text-lg sm:text-xl select-none drop-shadow"
-                    style={{ left: `calc(50% + ${wish.offsetX}px)` }}
-                  >
-                    {wish.symbol}
-                  </span>
-                ))}
-
-                <button
-                  type="button"
-                  onClick={() => void handleSendPurpleWish()}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[#C49BFF]/24 hover:bg-[#C49BFF]/38 text-[#FAF2FF] border border-[#D8BEFF]/45 backdrop-blur-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFE08A]"
+          {/* Interactive 11 PM Victory Spark Control */}
+          {isFinalHour && (
+            <div className="relative flex items-center justify-center">
+              {floatingWishes.map((wish) => (
+                <span
+                  key={wish.id}
+                  aria-hidden="true"
+                  className="animate-wish-float absolute -top-3 pointer-events-none text-lg sm:text-xl select-none drop-shadow"
+                  style={{ left: `calc(50% + ${wish.offsetX}px)` }}
                 >
-                  <Sparkles className="w-4 h-4 shrink-0 text-[#FFE08A]" />
-                  <span>Send Birthday Star 💜</span>
-                </button>
-              </div>
-            )}
-          </div>
+                  {wish.symbol}
+                </span>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => void handleSendVictorySpark()}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[#DC2626]/35 hover:bg-[#DC2626]/55 text-[#FEF2F2] border border-[#F87171]/55 backdrop-blur-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FBBF24]"
+              >
+                <Sparkles className="w-4 h-4 shrink-0 text-[#FBBF24]" />
+                <span>Send Victory Star ★</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -523,7 +484,7 @@ export default function App() {
         />
       )}
 
-      {/* Stage 5: Cute Full-Screen Animated BTS ARMY Birthday Card */}
+      {/* Stage 5: Full-Screen Celebration Card */}
       {phase === 'card' && (
         <BirthdayCardFullscreen
           portraitSrc={doomsdayBgImg}

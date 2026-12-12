@@ -16,12 +16,12 @@ interface ConfettiPiece {
 }
 
 const CONFETTI_COLORS = [
-  '#FF9BB0', // blush rose
-  '#FFE08A', // butter gold
-  '#FFF5E6', // warm cream
-  '#C49BFF', // Borahae lavender
-  '#9AE3C8', // pastel mint
-  '#FFB899', // peach
+  '#EF4444', // crimson red
+  '#FBBF24', // victory gold
+  '#F8FAFC', // crisp white
+  '#34D399', // emerald accent
+  '#FB7185', // celebration rose
+  '#FCA5A5', // soft coral red
 ];
 
 export function BirthdayConfetti() {

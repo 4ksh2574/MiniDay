@@ -1,6 +1,6 @@
 {
   "name": "Doomsday Cute Clock — Midnight IST Countdown",
-  "description": "A cozy, storybook-styled live split-flap countdown clock inspired by Avengers: Doomsday Live, ticking down to 12:00 AM December 8, 2026 IST with synthesized mechanical clock click sound effects.",
+  "description": "A cozy, storybook-styled live split-flap countdown clock inspired by Avengers: Doomsday Live, ticking down to 12:00 AM December 14, 2026 IST with synthesized mechanical clock click sound effects.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

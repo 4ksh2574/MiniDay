@@ -19,11 +19,11 @@ interface Particle {
 }
 
 const PALETTE = [
-  '255, 244, 214', // warm buttercream
-  '255, 196, 214', // soft blush rose
-  '216, 184, 255', // Borahae pastel lavender
-  '255, 224, 158', // storybook pale gold
-  '255, 250, 245', // soft ivory
+  '248, 113, 113', // crimson red highlight
+  '251, 191, 36',  // victory gold
+  '251, 113, 133', // warm rose coral
+  '254, 202, 202', // soft red glow
+  '248, 250, 252', // crisp chalk white
 ];
 
 interface StorybookParticlesProps {
