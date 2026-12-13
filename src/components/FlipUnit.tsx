@@ -1,4 +1,17 @@
-import { PointerEvent, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { roundRect } from './liquid-glass/controls/glass/draw';
+import {
+  HOVER_X,
+  HOVER_Y,
+  PRESS,
+  lerp,
+  saturate,
+  stepSpring,
+  type LensState,
+  type Spring,
+} from './liquid-glass/controls/glass/physics';
+import { useGlassCanvas } from './liquid-glass/controls/glass/useGlassCanvas';
+import { useElementSize } from './liquid-glass/controls/shared';
 
 interface FlipUnitProps {
   value: number;
@@ -7,8 +20,89 @@ interface FlipUnitProps {
   onPhotoBackdrop?: boolean;
 }
 
+const DESIGN_H = 192;
+const MARGIN = { x: 40, top: 30, bottom: 54 };
+
 function formatTwoDigits(n: number): string {
   return String(Math.max(0, Math.floor(n))).padStart(2, '0');
+}
+
+function drawDigitHalf(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  half: 'top' | 'bottom',
+  scaleY: number,
+  fontSize: number,
+  accent: boolean,
+  shadeAlpha: number,
+) {
+  ctx.save();
+  if (half === 'top') {
+    ctx.beginPath();
+    ctx.rect(cx - w / 2, cy - h / 2, w, h / 2);
+    ctx.clip();
+  } else {
+    ctx.beginPath();
+    ctx.rect(cx - w / 2, cy, w, h / 2);
+    ctx.clip();
+  }
+
+  ctx.translate(cx, cy);
+  ctx.scale(1, Math.max(0.001, scaleY));
+
+  // Subtle internal glass plate gradient per half
+  const halfGrad = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+  if (accent) {
+    halfGrad.addColorStop(0, 'rgba(92, 18, 28, 0.92)');
+    halfGrad.addColorStop(0.5, 'rgba(64, 13, 21, 0.94)');
+    halfGrad.addColorStop(1, 'rgba(38, 8, 14, 0.96)');
+  } else {
+    halfGrad.addColorStop(0, 'rgba(34, 36, 52, 0.9)');
+    halfGrad.addColorStop(0.5, 'rgba(22, 24, 36, 0.94)');
+    halfGrad.addColorStop(1, 'rgba(14, 15, 24, 0.96)');
+  }
+  ctx.fillStyle = halfGrad;
+  ctx.fillRect(-w / 2, half === 'top' ? -h / 2 : 0, w, h / 2);
+
+  // Subtle crimson ambient glow inside the glass chamber
+  const glow = ctx.createRadialGradient(0, 0, w * 0.05, 0, 0, w * 0.72);
+  glow.addColorStop(0, accent ? 'rgba(239, 68, 68, 0.32)' : 'rgba(239, 68, 68, 0.14)');
+  glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(-w / 2, half === 'top' ? -h / 2 : 0, w, h / 2);
+
+  // Bold split-flap numerals in Fredoka
+  ctx.font = `700 ${fontSize}px Fredoka, "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Soft depth drop behind digits
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+  ctx.fillText(text, 0, fontSize * 0.045);
+
+  const digitGrad = ctx.createLinearGradient(0, -fontSize * 0.48, 0, fontSize * 0.48);
+  if (accent) {
+    digitGrad.addColorStop(0, '#FFE4E6');
+    digitGrad.addColorStop(0.55, '#FCA5A5');
+    digitGrad.addColorStop(1, '#F87171');
+  } else {
+    digitGrad.addColorStop(0, '#FFFFFF');
+    digitGrad.addColorStop(0.65, '#F1F5F9');
+    digitGrad.addColorStop(1, '#CBD5E1');
+  }
+  ctx.fillStyle = digitGrad;
+  ctx.fillText(text, 0, fontSize * 0.02);
+
+  if (shadeAlpha > 0.005) {
+    ctx.fillStyle = `rgba(0, 0, 0, ${shadeAlpha})`;
+    ctx.fillRect(-w / 2, half === 'top' ? -h / 2 : 0, w, h / 2);
+  }
+
+  ctx.restore();
 }
 
 export function FlipUnit({
@@ -18,184 +112,281 @@ export function FlipUnit({
   onPhotoBackdrop = false,
 }: FlipUnitProps) {
   const formatted = formatTwoDigits(value);
-  const [current, setCurrent] = useState(formatted);
-  const [previous, setPrevious] = useState(formatted);
-  const [flipKey, setFlipKey] = useState(0);
-  const [magnet, setMagnet] = useState({
-    rx: 0,
-    ry: 0,
-    tx: 0,
-    ty: 0,
-    gx: 50,
-    gy: 50,
-    hovered: false,
+  const [boxRef, boxSize] = useElementSize<HTMLDivElement>();
+  const [fontsReady, setFontsReady] = useState(false);
+
+  const sim = useRef({
+    current: formatted,
+    previous: formatted,
+    flip: 1, // 1 = settled, 0..1 = folding transition
+    hover: false,
+    pressed: false,
+    hx: { x: 0, v: 0 } as Spring,
+    hy: { x: 0, v: 0 } as Spring,
+    press: { x: 0, v: 0 } as Spring,
+    impact: { x: 0, v: 0 } as Spring,
   });
-  const isFirstRender = useRef(true);
-  const cardRef = useRef<HTMLDivElement | null>(null);
 
+  // Trigger split-flap flip & subtle liquid bounce when digits change
   useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      setCurrent(formatted);
-      setPrevious(formatted);
-      return;
+    const s = sim.current;
+    if (s.current !== formatted) {
+      s.previous = s.current;
+      s.current = formatted;
+      s.flip = 0;
+      s.impact.v = Math.min(s.impact.v + 3.2, 6.5);
     }
+  }, [formatted]);
 
-    if (formatted !== current) {
-      setPrevious(current);
-      setCurrent(formatted);
-      setFlipKey((k) => k + 1);
-    }
-  }, [formatted, current]);
-
-  const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'touch') return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const el = cardRef.current;
-    if (!el) return;
-
-    const rect = el.getBoundingClientRect();
-    const px = (e.clientX - rect.left) / rect.width; // 0 to 1
-    const py = (e.clientY - rect.top) / rect.height; // 0 to 1
-    const nx = (px - 0.5) * 2; // -1 to 1
-    const ny = (py - 0.5) * 2; // -1 to 1
-
-    setMagnet({
-      rx: -ny * 7,
-      ry: nx * 8,
-      tx: nx * 4,
-      ty: ny * 4,
-      gx: Math.round(px * 100),
-      gy: Math.round(py * 100),
-      hovered: true,
+  // Repaint once Fredoka webfont loads so Canvas2D uses exact display typography
+  useEffect(() => {
+    let active = true;
+    document.fonts?.ready.then(() => {
+      if (active) setFontsReady(true);
     });
-  };
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const handlePointerLeave = () => {
-    setMagnet({
-      rx: 0,
-      ry: 0,
-      tx: 0,
-      ty: 0,
-      gx: 50,
-      gy: 50,
-      hovered: false,
-    });
-  };
+  const measuredW = boxSize.width > 0 ? boxSize.width : 164;
+  const measuredH = boxSize.height > 0 ? boxSize.height : 192;
+  const unit = measuredH / DESIGN_H;
+  const designW = measuredW / unit;
+  const designH = DESIGN_H;
 
-  const digitColor = accent
-    ? 'text-[#DC2626] dark:text-[#F87171]'
-    : 'text-[#0F172A] dark:text-[#F8FAFC]';
+  const { canvasRef, invalidate } = useGlassCanvas({
+    width: (designW + MARGIN.x * 2) * unit,
+    height: (designH + MARGIN.top + MARGIN.bottom) * unit,
+    unit,
+    cursorLight: true,
+    step(dt, reduced) {
+      const s = sim.current;
+      if (reduced) {
+        s.flip = 1;
+        s.hx = { x: 0, v: 0 };
+        s.hy = { x: 0, v: 0 };
+        s.press = { x: s.pressed ? 1 : 0, v: 0 };
+        s.impact = { x: 0, v: 0 };
+        return false;
+      }
 
-  const cardSurfaceTop = accent
-    ? 'bg-[#FEF2F2] dark:bg-[#2E1318]'
-    : 'bg-[#FFFFFF] dark:bg-[#171923]';
+      let moving = false;
 
-  const cardSurfaceBottom = accent
-    ? 'bg-[#FEE2E2] dark:bg-[#261014]'
-    : 'bg-[#F1F5F9] dark:bg-[#12141D]';
+      if (s.flip < 1) {
+        s.flip = Math.min(1, s.flip + dt / 0.28);
+        if (s.flip < 1) moving = true;
+      }
+
+      const hoverTarget = s.hover ? 1 : 0;
+      const a = stepSpring(s.hx, hoverTarget, HOVER_X.omega, HOVER_X.zeta, dt);
+      const b = stepSpring(s.hy, hoverTarget, HOVER_Y.omega, HOVER_Y.zeta, dt);
+      const c = stepSpring(s.press, s.pressed ? 1 : 0, PRESS.omega, PRESS.zeta, dt);
+      const d = stepSpring(s.impact, 0, 19, 0.45, dt);
+
+      return moving || a || b || c || d;
+    },
+    draw(bg): LensState {
+      const s = sim.current;
+      const w = measuredW;
+      const h = measuredH;
+      const x = MARGIN.x * unit;
+      const y = MARGIN.top * unit;
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      const radiusPx = Math.min(26 * unit, w * 0.19);
+      const fontSize = h * 0.52;
+
+      // 1. Paint split-flap backing & digits inside rounded glass tile area on `bg`
+      bg.save();
+      roundRect(bg, x, y, w, h, radiusPx);
+      bg.clip();
+
+      // Base glass chamber fill (slightly translucent so uSurface blends naturally)
+      bg.fillStyle = accent ? 'rgba(38, 9, 16, 0.82)' : 'rgba(15, 17, 27, 0.8)';
+      bg.fillRect(x, y, w, h);
+
+      const t = s.flip;
+      if (t >= 1) {
+        drawDigitHalf(bg, s.current, cx, cy, w, h, 'top', 1, fontSize, accent, 0);
+        drawDigitHalf(bg, s.current, cx, cy, w, h, 'bottom', 1, fontSize, accent, 0);
+      } else if (t < 0.5) {
+        const foldRatio = Math.cos(t * Math.PI);
+        // Static new top revealed underneath
+        drawDigitHalf(bg, s.current, cx, cy, w, h, 'top', 1, fontSize, accent, 0);
+        // Static old bottom waiting
+        drawDigitHalf(bg, s.previous, cx, cy, w, h, 'bottom', 1, fontSize, accent, 0);
+        // Folding old top flap
+        drawDigitHalf(
+          bg,
+          s.previous,
+          cx,
+          cy,
+          w,
+          h,
+          'top',
+          foldRatio,
+          fontSize,
+          accent,
+          (1 - foldRatio) * 0.35,
+        );
+      } else {
+        const unfoldRatio = Math.cos((1 - t) * Math.PI);
+        // Static new top
+        drawDigitHalf(bg, s.current, cx, cy, w, h, 'top', 1, fontSize, accent, 0);
+        // Static old bottom still behind unfolding flap
+        drawDigitHalf(bg, s.previous, cx, cy, w, h, 'bottom', 1, fontSize, accent, 0.25);
+        // Unfolding new bottom flap
+        drawDigitHalf(
+          bg,
+          s.current,
+          cx,
+          cy,
+          w,
+          h,
+          'bottom',
+          unfoldRatio,
+          fontSize,
+          accent,
+          (1 - unfoldRatio) * 0.28,
+        );
+      }
+
+      // Inner prismatic bevel ring (refracts brightly through the WebGL2 lens bevel)
+      roundRect(
+        bg,
+        x + 2 * unit,
+        y + 2 * unit,
+        w - 4 * unit,
+        h - 4 * unit,
+        Math.max(4, radiusPx - 2 * unit),
+      );
+      bg.strokeStyle = accent ? 'rgba(248, 113, 113, 0.65)' : 'rgba(255, 255, 255, 0.28)';
+      bg.lineWidth = 2.6 * unit;
+      bg.stroke();
+
+      // Mechanical center split seam
+      bg.fillStyle = 'rgba(6, 7, 11, 0.85)';
+      bg.fillRect(x, cy - 1.2 * unit, w, 2.4 * unit);
+      bg.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      bg.fillRect(x, cy + 1.1 * unit, w, 0.9 * unit);
+
+      // Left & right crimson hinge clasps
+      const rivetW = 6.5 * unit;
+      const rivetH = 12 * unit;
+      const rivetInset = 7 * unit;
+      for (const rx of [x + rivetInset, x + w - rivetInset - rivetW]) {
+        roundRect(bg, rx, cy - rivetH / 2, rivetW, rivetH, 2.2 * unit);
+        bg.fillStyle = '#DC2626';
+        bg.fill();
+        bg.strokeStyle = '#FCA5A5';
+        bg.lineWidth = 0.9 * unit;
+        bg.stroke();
+      }
+
+      bg.restore();
+
+      // 2. Return the Liquid Glass lens covering the clock card with bevel refraction + spring swell
+      const pressBoost = saturate(s.press.x);
+      const impactScale = 1 + s.impact.x * 0.018;
+      const stretchX = (1 + s.hx.x * 0.032 + pressBoost * 0.045) * impactScale;
+      const stretchY = (1 + s.hy.x * 0.028 + pressBoost * 0.04) * impactScale;
+      const lensScale = 1 + Math.max(s.hx.x, pressBoost) * 0.02;
+
+      return {
+        x: MARGIN.x + designW / 2,
+        y: MARGIN.top + designH / 2,
+        hx: (designW / 2) * lensScale,
+        hy: (designH / 2) * lensScale,
+        radius: Math.min(26, designW * 0.19),
+        bevel: 28,
+        refract: lerp(22, 32, Math.max(saturate(s.hx.x), pressBoost)),
+        mag: 0.035 * pressBoost,
+        disp: 0.18,
+        blurCenter: 0.06,
+        blurEdge: 1.9,
+        frost: 0.03 * (1 - pressBoost),
+        rim: lerp(0.62, 0.82, Math.max(saturate(s.hx.x), pressBoost)),
+        caustic: 0.12,
+        inner: 0.11,
+        topRefl: 0.3,
+        shadowOpacity: 0.16,
+        shadowSoftness: 30,
+        shadowOffset: 16,
+        stretchX,
+        stretchY,
+        shiftX: 0,
+        frostCenter: accent ? '#48131d' : '#1b1d29',
+        frostEdge: accent ? '#2c0b12' : '#11121a',
+      };
+    },
+  });
+
+  // Trigger a redraw when webfont resolves or box dimensions change
+  useEffect(() => {
+    invalidate();
+  }, [fontsReady, measuredW, measuredH, formatted, accent, invalidate]);
 
   return (
     <div className="flex flex-col items-center gap-3 select-none">
-      {/* Magnetic Hover Tilt, Scale & Specular Sheen Housing */}
+      {/* Liquid Glass WebGL2 Clock Tile */}
       <div
-        ref={cardRef}
-        onPointerMove={handlePointerMove}
-        onPointerLeave={handlePointerLeave}
+        ref={boxRef}
+        role="group"
         aria-label={`${formatted} ${label}`}
-        className="relative w-[78px] h-[96px] sm:w-[116px] sm:h-[138px] md:w-[144px] md:h-[168px] lg:w-[164px] lg:h-[192px] rounded-2xl sm:rounded-3xl p-1 sm:p-1.5 bg-[#E2E4EC] dark:bg-[#0D0F16] border border-[#CBD0DC] dark:border-[#2B2F3D] shadow-[0_14px_32px_-10px_rgba(220,38,38,0.28)] dark:shadow-[0_14px_30px_-10px_rgba(0,0,0,0.6)] will-change-transform cursor-default"
-        style={{
-          transform: `perspective(900px) translate3d(${magnet.tx}px, ${magnet.ty}px, 0) rotateX(${magnet.rx}deg) rotateY(${magnet.ry}deg) scale(${magnet.hovered ? 1.045 : 1})`,
-          transition: magnet.hovered
-            ? 'transform 90ms cubic-bezier(0.16, 1, 0.3, 1)'
-            : 'transform 260ms cubic-bezier(0.16, 1, 0.3, 1)',
+        onPointerEnter={() => {
+          sim.current.hover = true;
+          invalidate();
         }}
+        onPointerLeave={() => {
+          sim.current.hover = false;
+          sim.current.pressed = false;
+          invalidate();
+        }}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          sim.current.pressed = true;
+          invalidate();
+        }}
+        onPointerUp={() => {
+          sim.current.pressed = false;
+          invalidate();
+        }}
+        onPointerCancel={() => {
+          sim.current.pressed = false;
+          invalidate();
+        }}
+        className="relative w-[78px] h-[96px] sm:w-[116px] sm:h-[138px] md:w-[144px] md:h-[168px] lg:w-[164px] lg:h-[192px] rounded-2xl sm:rounded-3xl cursor-default touch-manipulation"
       >
+        {/* Seamless CSS glass fallback if WebGL2 isn't mounted yet */}
         <div
-          className="relative w-full h-full rounded-[14px] sm:rounded-[20px] overflow-hidden border border-[#D4D8E3] dark:border-[#303444]"
-          style={{ perspective: '900px' }}
+          aria-hidden="true"
+          className={`absolute inset-0 z-0 rounded-2xl sm:rounded-3xl flex items-center justify-center backdrop-blur-xl border ${
+            accent
+              ? 'bg-[#360E17]/75 border-[#F87171]/35'
+              : 'bg-[#12141F]/75 border-white/15'
+          }`}
         >
-          {/* Static Top Half: shows NEW value */}
-          <div
-            className={`absolute inset-x-0 top-0 h-1/2 overflow-hidden ${cardSurfaceTop} border-b border-[#DCE0EA] dark:border-[#0B0D13]`}
-          >
-            <div className="w-full h-[200%] flex items-center justify-center">
-              <span
-                className={`font-display font-bold tabular-nums leading-none tracking-tight text-[44px] sm:text-[66px] md:text-[84px] lg:text-[96px] ${digitColor}`}
-              >
-                {current}
-              </span>
-            </div>
-          </div>
-
-          {/* Static Bottom Half: shows PREVIOUS value during flip, then matches */}
-          <div
-            className={`absolute inset-x-0 bottom-0 h-1/2 overflow-hidden ${cardSurfaceBottom}`}
-          >
-            <div className="w-full h-[200%] -translate-y-1/2 flex items-center justify-center">
-              <span
-                className={`font-display font-bold tabular-nums leading-none tracking-tight text-[44px] sm:text-[66px] md:text-[84px] lg:text-[96px] ${digitColor}`}
-              >
-                {flipKey > 0 ? previous : current}
-              </span>
-            </div>
-          </div>
-
-          {/* Animated Flaps on value transition */}
-          {flipKey > 0 && (
-            <>
-              <div
-                key={`top-${flipKey}`}
-                className={`animate-flap-top absolute inset-x-0 top-0 h-1/2 overflow-hidden ${cardSurfaceTop} border-b border-[#DCE0EA] dark:border-[#0B0D13] z-10`}
-              >
-                <div className="w-full h-[200%] flex items-center justify-center">
-                  <span
-                    className={`font-display font-bold tabular-nums leading-none tracking-tight text-[44px] sm:text-[66px] md:text-[84px] lg:text-[96px] ${digitColor}`}
-                  >
-                    {previous}
-                  </span>
-                </div>
-              </div>
-
-              <div
-                key={`bot-${flipKey}`}
-                className={`animate-flap-bottom absolute inset-x-0 bottom-0 h-1/2 overflow-hidden ${cardSurfaceBottom} z-20`}
-              >
-                <div className="w-full h-[200%] -translate-y-1/2 flex items-center justify-center">
-                  <span
-                    className={`font-display font-bold tabular-nums leading-none tracking-tight text-[44px] sm:text-[66px] md:text-[84px] lg:text-[96px] ${digitColor}`}
-                  >
-                    {current}
-                  </span>
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* Soft pointer-tracking ceramic sheen on hover */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 z-25 pointer-events-none transition-opacity duration-200"
-            style={{
-              opacity: magnet.hovered ? 0.45 : 0,
-              background: `radial-gradient(circle at ${magnet.gx}% ${magnet.gy}%, rgba(255,255,255,0.75) 0%, rgba(255,255,255,0) 62%)`,
-            }}
-          />
-
-          {/* Mechanical center seam & brushed steel/crimson hinge rivets */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] bg-[#9CA3AF]/75 dark:bg-[#090B10]/90 z-30 pointer-events-none"
-          />
           <span
-            aria-hidden="true"
-            className="absolute left-1.5 sm:left-2.5 top-1/2 -translate-y-1/2 w-1.5 h-2.5 sm:w-2 sm:h-3.5 rounded-sm bg-[#FCA5A5] dark:bg-[#DC2626] border border-[#F87171] dark:border-[#EF4444] z-40 pointer-events-none"
-          />
-          <span
-            aria-hidden="true"
-            className="absolute right-1.5 sm:right-2.5 top-1/2 -translate-y-1/2 w-1.5 h-2.5 sm:w-2 sm:h-3.5 rounded-sm bg-[#FCA5A5] dark:bg-[#DC2626] border border-[#F87171] dark:border-[#EF4444] z-40 pointer-events-none"
-          />
+            className={`font-display font-bold tabular-nums leading-none tracking-tight text-[44px] sm:text-[66px] md:text-[84px] lg:text-[96px] ${
+              accent ? 'text-[#FCA5A5]' : 'text-white'
+            }`}
+          >
+            {formatted}
+          </span>
         </div>
+
+        <canvas
+          ref={canvasRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute z-10"
+          style={{
+            left: -MARGIN.x * unit,
+            top: -MARGIN.top * unit,
+            width: (designW + MARGIN.x * 2) * unit,
+            height: (designH + MARGIN.top + MARGIN.bottom) * unit,
+          }}
+        />
       </div>
 
       {/* Unboxed clean typographic unit label */}

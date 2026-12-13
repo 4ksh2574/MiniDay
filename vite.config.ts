@@ -37,7 +37,7 @@ export default defineConfig(({command}) => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(rootDir, '.'),
+        '@': path.resolve(rootDir, 'src'),
       },
     },
     server: {

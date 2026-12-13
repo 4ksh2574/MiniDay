@@ -6,6 +6,7 @@
     --font-display: 'Fredoka', system-ui, -apple-system, sans-serif;
     --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --glass-surface: #130b10;
   }
 
   html {

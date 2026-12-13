@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
+import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { clockAudio } from './audio/clockAudio';
 import { FlipUnit } from './components/FlipUnit';
 import { StorybookParticles } from './components/StorybookParticles';
@@ -203,23 +204,26 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [phase, breakdown.totalSeconds]);
 
-  const handleToggleSound = useCallback(async () => {
-    if (!soundEnabled || !audioUnlocked) {
-      setSoundEnabled(true);
-      const ok = await unlockAudio();
-      if (ok && phase === 'countdown') {
-        clockAudio.playTick({
-          profile: 'doomsday',
-          volume: 0.85,
-          isEvenSecond: true,
-          extraFlips: 0,
-        });
+  const handleSoundSwitchChange = useCallback(
+    async (next: boolean) => {
+      if (next) {
+        setSoundEnabled(true);
+        const ok = await unlockAudio();
+        if (ok && phase === 'countdown') {
+          clockAudio.playTick({
+            profile: 'doomsday',
+            volume: 0.85,
+            isEvenSecond: true,
+            extraFlips: 0,
+          });
+        }
+        return;
       }
-      return;
-    }
 
-    setSoundEnabled(false);
-  }, [soundEnabled, audioUnlocked, phase, unlockAudio]);
+      setSoundEnabled(false);
+    },
+    [phase, unlockAudio],
+  );
 
   const handleSendVictorySpark = useCallback(async () => {
     const id = ++wishIdRef.current;
@@ -329,27 +333,17 @@ export default function App() {
       {/* Celebratory Confetti Cannon on Final Card */}
       {phase === 'card' && <BirthdayConfetti />}
 
-      {/* Simple, Modern Floating Sound Control */}
-      <div className="fixed top-5 right-5 z-30 flex items-center">
-        <button
-          type="button"
-          onClick={handleToggleSound}
-          aria-label={soundActive ? 'Mute sound' : 'Turn sound on'}
-          className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-full text-xs sm:text-[13px] font-medium tracking-wide bg-[#11131B]/70 hover:bg-[#181B26]/85 backdrop-blur-xl border transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer shadow-[0_6px_20px_-6px_rgba(0,0,0,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF4444] ${
-            soundActive
-              ? 'border-white/15 text-white/95'
-              : 'border-white/10 text-white/60 hover:text-white/85'
-          }`}
-        >
-          {soundActive ? (
-            <Volume2 className="w-3.5 h-3.5 shrink-0 text-[#EF4444]" strokeWidth={2} />
-          ) : (
-            <VolumeX className="w-3.5 h-3.5 shrink-0 text-white/50" strokeWidth={2} />
-          )}
-          <span>
-            {!soundEnabled ? 'Muted' : audioUnlocked ? 'Sound On' : 'Enable Sound'}
-          </span>
-        </button>
+      {/* Liquid Glass Floating Sound Switch */}
+      <div className="fixed top-6 right-7 sm:right-8 z-30 flex items-center">
+        <Switch
+          label=""
+          ariaLabel={soundActive ? 'Mute sound' : 'Turn sound on'}
+          size="md"
+          theme="dark"
+          color="#EF4444"
+          checked={soundActive}
+          onChange={handleSoundSwitchChange}
+        />
       </div>
 
       {/* Stage 1: Clean Full-Screen Split-Flap Countdown */}
