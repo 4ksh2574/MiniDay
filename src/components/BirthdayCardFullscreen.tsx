@@ -265,7 +265,7 @@ export function BirthdayCardFullscreen({
                 className="font-display font-bold tracking-tight text-[#0F172A] text-balance leading-[1.12]"
                 style={{ fontSize: 'clamp(2rem, 4.6vw, 3rem)' }}
               >
-                Happy Mini 🎐 Day to You! 💓
+                Happy Vaishnavi 🎐 Day to You! 💓
               </h1>
               <p className="text-sm sm:text-base text-[#475569] max-w-sm mx-auto leading-relaxed">
                 A special MissionJEET keepsake celebration card crafted for
@@ -409,13 +409,13 @@ export function BirthdayCardFullscreen({
                   className="font-display font-bold tracking-tight text-[#0F172A] text-balance leading-[1.12]"
                   style={{ fontSize: 'clamp(1.85rem, 3.8vw, 2.75rem)' }}
                 >
-                  Happy Mini 🎐 Day to You! 💓
+                  Happy Vaishnavi 🎐 Day to You! 💓
                 </h1>
 
                 {/* Heartfelt Birthday Greeting Letter */}
                 <div className="rounded-2xl bg-[#FFFDFD] border border-[#F1E0E0] p-5 sm:p-6 space-y-3">
                   <p className="font-display text-base sm:text-lg font-semibold text-[#DC2626]">
-                    Happyyyy Birthdayyyyy Mini!🎐 🎀✨
+                    Happyyyy Birthdayyyyy Vaishnavi!🎐 🎀✨
                   </p>
                   <div className="space-y-2.5 text-sm sm:text-[15px] text-[#334155] leading-relaxed">
                     <p>

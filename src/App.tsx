@@ -36,7 +36,7 @@ interface FloatingWish {
 const FINAL_HOUR_WHISPERS = [
   'The final hour before 12:00 AM IST is ticking down ⚡',
   'Midnight celebration unlocks at 12:00 AM ✨',
-  'Less than an hour until Happy Mini 🎐 Day begins 💓',
+  'Less than an hour until Happy Vaishnavi 🎐 Day begins 💓',
   'Send a victory star while the final minutes tick down ★',
 ];
 
@@ -329,22 +329,22 @@ export default function App() {
       {/* Celebratory Confetti Cannon on Final Card */}
       {phase === 'card' && <BirthdayConfetti />}
 
-      {/* Minimal Top-Right Floating Sound Control */}
+      {/* Simple, Modern Floating Sound Control */}
       <div className="fixed top-5 right-5 z-30 flex items-center">
         <button
           type="button"
           onClick={handleToggleSound}
-          aria-label={soundActive ? 'Mute audio' : 'Enable audio'}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold backdrop-blur-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF4444] ${
+          aria-label={soundActive ? 'Mute sound' : 'Turn sound on'}
+          className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-full text-xs sm:text-[13px] font-medium tracking-wide bg-[#11131B]/70 hover:bg-[#181B26]/85 backdrop-blur-xl border transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer shadow-[0_6px_20px_-6px_rgba(0,0,0,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF4444] ${
             soundActive
-              ? 'bg-[#EF4444]/95 hover:bg-[#DC2626] text-white'
-              : 'bg-[#18141C]/84 hover:bg-[#18141C]/96 text-[#FEE2E2] border border-[#EF4444]/35'
+              ? 'border-white/15 text-white/95'
+              : 'border-white/10 text-white/60 hover:text-white/85'
           }`}
         >
           {soundActive ? (
-            <Volume2 className="w-4 h-4 shrink-0" />
+            <Volume2 className="w-3.5 h-3.5 shrink-0 text-[#EF4444]" strokeWidth={2} />
           ) : (
-            <VolumeX className="w-4 h-4 shrink-0" />
+            <VolumeX className="w-3.5 h-3.5 shrink-0 text-white/50" strokeWidth={2} />
           )}
           <span>
             {!soundEnabled ? 'Muted' : audioUnlocked ? 'Sound On' : 'Enable Sound'}

@@ -167,7 +167,7 @@ export function BirthdayStartedIntro({
           className="font-display font-bold text-white text-balance leading-[1.12] drop-shadow-[0_4px_18px_rgba(0,0,0,0.65)]"
           style={{ fontSize: 'clamp(2.15rem, 5.2vw, 3.65rem)' }}
         >
-          Happy Mini 🎐 Day to You! 💓
+          Happy Vaishnavi 🎐 Day to You! 💓
         </h1>
 
         <p className="text-sm sm:text-base text-[#FEE2E2]/92 max-w-md mx-auto leading-relaxed drop-shadow">
