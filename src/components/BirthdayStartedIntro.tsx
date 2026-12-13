@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { useCallback, useRef, useState } from 'react';
+import { ArrowUp, Sparkles } from 'lucide-react';
+import { GlassActionButton } from '@/components/liquid-glass';
 import { clockAudio } from '../audio/clockAudio';
 import { BirthdayConfetti } from './BirthdayConfetti';
 import { GrandFireworks } from './GrandFireworks';
@@ -11,6 +12,20 @@ interface BirthdayStartedIntroProps {
   onContinue: () => void;
 }
 
+// Radial distortion wave colours: deep crimson -> vivid red -> rose -> champagne gold
+const CELEBRATION_WAVE = ['#991b1b', '#ef4444', '#fb7185', '#fde68a'] as const;
+
+const GRID_COLS = 13;
+const GRID_ROWS = 7;
+
+const fadeCell = (col: number, row: number) => {
+  const distance = Math.hypot(
+    (col - (GRID_COLS - 1) / 2) / (GRID_COLS / 2),
+    (row - (GRID_ROWS - 1) / 2) / (GRID_ROWS / 2),
+  );
+  return Math.min(1, Math.max(0, (1 - distance) / 0.45));
+};
+
 export function BirthdayStartedIntro({
   isGrandHour,
   soundEnabled,
@@ -18,22 +33,8 @@ export function BirthdayStartedIntro({
   onContinue,
 }: BirthdayStartedIntroProps) {
   const [volleySignal, setVolleySignal] = useState(0);
-  const [autoAdvancePaused, setAutoAdvancePaused] = useState(false);
-
-  const onContinueRef = useRef(onContinue);
-  onContinueRef.current = onContinue;
-
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
-
-  useEffect(() => {
-    if (autoAdvancePaused) return;
-    const delayMs = isGrandHour ? 6500 : 4200;
-    const timer = window.setTimeout(() => {
-      onContinueRef.current();
-    }, delayMs);
-    return () => window.clearTimeout(timer);
-  }, [isGrandHour, autoAdvancePaused]);
 
   const handleBurstSound = useCallback(() => {
     if (soundEnabledRef.current && clockAudio.isRunning()) {
@@ -41,8 +42,19 @@ export function BirthdayStartedIntro({
     }
   }, []);
 
+  const handleActivateCelebration = useCallback(async () => {
+    if (soundEnabledRef.current) {
+      const ok = await onUnlockAudio();
+      if (ok) {
+        clockAudio.playMagicShopChime(0.85);
+      }
+    }
+    await new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 650);
+    });
+  }, [onUnlockAudio]);
+
   const handleLaunchFireworks = async () => {
-    setAutoAdvancePaused(true);
     setVolleySignal((v) => v + 1);
     if (soundEnabled) {
       const ok = await onUnlockAudio();
@@ -73,16 +85,16 @@ export function BirthdayStartedIntro({
       {/* Expanding Midnight Chime Halo Rings */}
       <div
         aria-hidden="true"
-        className="relative flex items-center justify-center mb-6"
+        className="relative flex items-center justify-center mb-5"
       >
-        <span className="animate-ring-expand absolute w-36 h-36 rounded-full border-2 border-[#EF4444]/75" />
+        <span className="animate-ring-expand absolute w-32 h-32 rounded-full border-2 border-[#EF4444]/75" />
         <span
-          className="animate-ring-expand absolute w-36 h-36 rounded-full border-2 border-[#FBBF24]/65"
+          className="animate-ring-expand absolute w-32 h-32 rounded-full border-2 border-[#FBBF24]/65"
           style={{ animationDelay: '0.65s' }}
         />
         {isGrandHour && (
           <span
-            className="animate-ring-expand absolute w-44 h-44 rounded-full border-2 border-[#F87171]/60"
+            className="animate-ring-expand absolute w-40 h-40 rounded-full border-2 border-[#F87171]/60"
             style={{ animationDelay: '1.15s' }}
           />
         )}
@@ -100,13 +112,13 @@ export function BirthdayStartedIntro({
 
         {/* Animated Clock Striking Midnight (12:00) */}
         <div
-          className={`relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-[#150B0F]/88 backdrop-blur-md border-2 flex items-center justify-center ${
+          className={`relative w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-[#150B0F]/88 backdrop-blur-md border-2 flex items-center justify-center ${
             isGrandHour
               ? 'border-[#FBBF24]/85 shadow-[0_0_55px_rgba(251,191,36,0.42),0_0_45px_rgba(239,68,68,0.52)]'
               : 'border-[#FCA5A5]/75 shadow-[0_0_45px_rgba(239,68,68,0.45)]'
           }`}
         >
-          <svg viewBox="0 0 100 100" className="w-24 h-24 sm:w-28 sm:h-28">
+          <svg viewBox="0 0 100 100" className="w-20 h-20 sm:w-24 sm:h-24">
             {Array.from({ length: 12 }, (_, i) => {
               const angle = (i * 30 * Math.PI) / 180;
               const x1 = 50 + Math.sin(angle) * 38;
@@ -156,43 +168,72 @@ export function BirthdayStartedIntro({
       </div>
 
       {/* Festive Midnight Typography Reveal */}
-      <div className="relative z-20 animate-intro-in space-y-3 max-w-xl">
+      <div className="relative z-20 animate-intro-in space-y-2.5 max-w-xl">
         <p className="font-mono-tabular text-xs sm:text-sm font-semibold tracking-widest text-[#FBBF24] drop-shadow">
           {isGrandHour
-            ? 'MISSIONJEET GRAND CELEBRATION · 12:00 AM – 1:00 AM IST'
+            ? 'MIDNIGHT GRAND CELEBRATION · 12:00 AM – 1:00 AM IST'
             : '12:00:00 AM · DECEMBER 14, 2026'}
         </p>
 
         <h1
           className="font-display font-bold text-white text-balance leading-[1.12] drop-shadow-[0_4px_18px_rgba(0,0,0,0.65)]"
-          style={{ fontSize: 'clamp(2.15rem, 5.2vw, 3.65rem)' }}
+          style={{ fontSize: 'clamp(2.1rem, 5vw, 3.5rem)' }}
         >
-          Happy Vaishnavi 🎐 Day to You! 💓
+          Happy Vaishnavi Day to You! 💓
         </h1>
+      </div>
 
-        <p className="text-sm sm:text-base text-[#FEE2E2]/92 max-w-md mx-auto leading-relaxed drop-shadow">
+      {/* Liquid Glass Birthday Activation Stage with Centered Radial Fine Grid + Sweep Wave */}
+      <div className="relative isolate flex flex-col items-center justify-center gap-5 py-8 w-full max-w-xl">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 left-1/2 -z-10 grid -translate-x-1/2 -translate-y-1/2 grid-cols-[repeat(13,40px)]"
+        >
+          {Array.from({ length: GRID_COLS * GRID_ROWS }, (_, i) => (
+            <span
+              key={i}
+              className="relative size-10"
+              style={{
+                opacity: fadeCell(i % GRID_COLS, Math.floor(i / GRID_COLS)),
+              }}
+            >
+              <span className="absolute inset-x-0 top-0 h-px bg-white/12" />
+              <span className="absolute inset-y-0 left-0 w-px bg-white/12" />
+            </span>
+          ))}
+        </div>
+
+        <p className="text-sm sm:text-base text-[#FEE2E2]/90 max-w-md mx-auto leading-relaxed drop-shadow">
           {isGrandHour
-            ? 'Celebration fireworks are lit for the opening golden hour!'
-            : 'Your celebration day has officially begun—let’s dive into the midnight surprises.'}
+            ? 'Celebration fireworks are lit — activate the midnight surprises!'
+            : 'Tap below to launch the birthday celebration.'}
         </p>
 
-        <div className="pt-3 flex flex-wrap items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={onContinue}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-[#EF4444] hover:bg-[#DC2626] text-white shadow-lg transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF4444]"
-          >
-            <span>Start Celebration</span>
-            <ArrowRight className="w-4 h-4 shrink-0" />
-          </button>
+        <GlassActionButton
+          size="lg"
+          material="tinted"
+          className="bg-white text-neutral-950 transition-colors duration-300 data-[state=success]:bg-[#EF4444] data-[state=success]:text-white"
+          pendingLabel="Activating"
+          successLabel="Activated"
+          onAction={handleActivateCelebration}
+          icon={<ArrowUp className="w-4 h-4" strokeWidth={2.2} />}
+          sweep={{
+            from: 'center',
+            colors: CELEBRATION_WAVE,
+            change: onContinue,
+          }}
+        >
+          Activate Birthday
+        </GlassActionButton>
 
+        <div className="h-9 flex items-center justify-center">
           {isGrandHour && (
             <button
               type="button"
               onClick={() => void handleLaunchFireworks()}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-[#DC2626]/35 hover:bg-[#DC2626]/55 text-[#FEF2F2] border border-[#F87171]/55 backdrop-blur-md shadow-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF4444]"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white/10 hover:bg-white/18 text-[#FEF2F2] border border-white/15 backdrop-blur-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF4444]"
             >
-              <Sparkles className="w-4 h-4 shrink-0 text-[#FBBF24]" />
+              <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#FBBF24]" />
               <span>Launch Fireworks</span>
             </button>
           )}

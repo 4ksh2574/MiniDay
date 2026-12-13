@@ -1,6 +1,18 @@
 import { PointerEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { clockAudio } from '../audio/clockAudio';
+import {
+  HOVER_X,
+  HOVER_Y,
+  PRESS,
+  lerp,
+  saturate,
+  stepSpring,
+  type LensState,
+  type Spring,
+} from './liquid-glass/controls/glass/physics';
+import { useGlassCanvas } from './liquid-glass/controls/glass/useGlassCanvas';
+import { useElementSize } from './liquid-glass/controls/shared';
 
 interface HeartFillGameProps {
   soundEnabled: boolean;
@@ -19,7 +31,42 @@ interface Ripple {
   id: number;
 }
 
+interface Bubble {
+  x: number; // normalized 0..1 across heart width
+  y: number; // 0..1 in heart 200x200 space (normalized)
+  r: number;
+  speed: number;
+  phase: number;
+}
+
 const TARGET_CLICKS = 50;
+const DESIGN_SIZE = 256;
+const MARGIN = 44;
+
+const HEART_SVG_D =
+  'M100 176 C100 176 20 124 20 66 C20 38 42 20 66 20 C82 20 94 29 100 40 C106 29 118 20 134 20 C158 20 180 38 180 66 C180 124 100 176 100 176 Z';
+const HIGHLIGHT_ARC_D = 'M44 58 C44 43 56 36 68 38';
+
+let cachedHeartPath: Path2D | null = null;
+let cachedHighlightPath: Path2D | null = null;
+
+function getHeartPaths() {
+  if (!cachedHeartPath && typeof Path2D !== 'undefined') {
+    cachedHeartPath = new Path2D(HEART_SVG_D);
+    cachedHighlightPath = new Path2D(HIGHLIGHT_ARC_D);
+  }
+  return { heart: cachedHeartPath, highlight: cachedHighlightPath };
+}
+
+function createInitialBubbles(): Bubble[] {
+  return Array.from({ length: 14 }, (_, i) => ({
+    x: 0.22 + ((i * 37) % 56) / 100,
+    y: 0.35 + ((i * 53) % 55) / 100,
+    r: 1.8 + (i % 3) * 1.1,
+    speed: 0.16 + (i % 4) * 0.055,
+    phase: i * 1.1,
+  }));
+}
 
 export function HeartFillGame({
   soundEnabled,
@@ -27,24 +74,300 @@ export function HeartFillGame({
   onComplete,
 }: HeartFillGameProps) {
   const [clicks, setClicks] = useState(0);
-  const [bouncing, setBouncing] = useState(false);
   const [pops, setPops] = useState<TapPop[]>([]);
   const [ripples, setRipples] = useState<Ripple[]>([]);
   const [completed, setCompleted] = useState(false);
+  const [fontsReady, setFontsReady] = useState(false);
+
+  const [boxRef, boxSize] = useElementSize<HTMLButtonElement>();
+
   const popIdRef = useRef(0);
-  const bounceTimerRef = useRef<number | null>(null);
   const completeTimerRef = useRef<number | null>(null);
   const popTimersRef = useRef<Set<number>>(new Set());
+
+  const sim = useRef({
+    targetFill: 0,
+    fill: { x: 0, v: 0 } as Spring,
+    slosh: { x: 0, v: 0 } as Spring,
+    waveEnergy: { x: 0, v: 0 } as Spring,
+    hx: { x: 0, v: 0 } as Spring,
+    hy: { x: 0, v: 0 } as Spring,
+    press: { x: 0, v: 0 } as Spring,
+    hover: false,
+    pressed: false,
+    wavePhase: 0,
+    clicks: 0,
+    completed: false,
+    bubbles: createInitialBubbles(),
+  });
+
+  useEffect(() => {
+    sim.current.targetFill = clicks / TARGET_CLICKS;
+    sim.current.clicks = clicks;
+    sim.current.completed = completed;
+  }, [clicks, completed]);
+
+  useEffect(() => {
+    let active = true;
+    document.fonts?.ready.then(() => {
+      if (active) setFontsReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const popTimers = popTimersRef.current;
     return () => {
-      if (bounceTimerRef.current) window.clearTimeout(bounceTimerRef.current);
       if (completeTimerRef.current) window.clearTimeout(completeTimerRef.current);
       popTimers.forEach((id) => window.clearTimeout(id));
       popTimers.clear();
     };
   }, []);
+
+  const measuredSize = boxSize.width > 0 ? boxSize.width : DESIGN_SIZE;
+  const unit = measuredSize / DESIGN_SIZE;
+
+  const { canvasRef, invalidate } = useGlassCanvas({
+    width: (DESIGN_SIZE + MARGIN * 2) * unit,
+    height: (DESIGN_SIZE + MARGIN * 2) * unit,
+    unit,
+    cursorLight: true,
+    step(dt, reduced) {
+      const s = sim.current;
+      if (reduced) {
+        s.fill = { x: s.targetFill, v: 0 };
+        s.slosh = { x: 0, v: 0 };
+        s.waveEnergy = { x: 0, v: 0 };
+        s.hx = { x: 0, v: 0 };
+        s.hy = { x: 0, v: 0 };
+        s.press = { x: s.pressed ? 1 : 0, v: 0 };
+        return false;
+      }
+
+      const a = stepSpring(s.fill, s.targetFill, 12, 0.72, dt);
+      const b = stepSpring(s.slosh, 0, 14, 0.24, dt);
+      const c = stepSpring(s.waveEnergy, 0, 8, 0.65, dt);
+      const hoverTarget = s.hover ? 1 : 0;
+      const d = stepSpring(s.hx, hoverTarget, HOVER_X.omega, HOVER_X.zeta, dt);
+      const e = stepSpring(s.hy, hoverTarget, HOVER_Y.omega, HOVER_Y.zeta, dt);
+      const f = stepSpring(s.press, s.pressed ? 1 : 0, PRESS.omega, PRESS.zeta, dt);
+
+      const liquidMoving = (!s.completed && s.fill.x > 0.005) || s.waveEnergy.x > 0.01;
+      if (liquidMoving) {
+        s.wavePhase += dt * (3.8 + s.waveEnergy.x * 2.5);
+        for (const bbl of s.bubbles) {
+          bbl.y -= bbl.speed * dt;
+          if (bbl.y < 0.1) {
+            bbl.y = 0.88;
+          }
+        }
+      }
+
+      return a || b || c || d || e || f || liquidMoving;
+    },
+    draw(bg): LensState {
+      const s = sim.current;
+      const sizePx = measuredSize;
+      const cx = (MARGIN + DESIGN_SIZE / 2) * unit;
+      const cy = (MARGIN + DESIGN_SIZE / 2) * unit;
+      const orbRadiusPx = sizePx * 0.48;
+      const fillRatio = saturate(s.fill.x);
+
+      // 1. Outer translucent Liquid Glass orb backdrop on `bg`
+      bg.save();
+      bg.beginPath();
+      bg.arc(cx, cy, orbRadiusPx, 0, Math.PI * 2);
+      bg.clip();
+
+      const orbBg = bg.createRadialGradient(
+        cx - orbRadiusPx * 0.22,
+        cy - orbRadiusPx * 0.25,
+        orbRadiusPx * 0.08,
+        cx,
+        cy,
+        orbRadiusPx,
+      );
+      orbBg.addColorStop(0, `rgba(74, 20, 42, ${0.42 + fillRatio * 0.28})`);
+      orbBg.addColorStop(0.68, `rgba(34, 12, 26, ${0.58 + fillRatio * 0.22})`);
+      orbBg.addColorStop(1, 'rgba(18, 9, 18, 0.78)');
+      bg.fillStyle = orbBg;
+      bg.fillRect(cx - orbRadiusPx, cy - orbRadiusPx, orbRadiusPx * 2, orbRadiusPx * 2);
+
+      // Subtle inner rose rim tint that refracts chromatically at the curved orb edge
+      bg.beginPath();
+      bg.arc(cx, cy, orbRadiusPx - 2 * unit, 0, Math.PI * 2);
+      bg.strokeStyle = `rgba(255, 160, 190, ${0.26 + fillRatio * 0.28})`;
+      bg.lineWidth = 3 * unit;
+      bg.stroke();
+
+      // 2. Heart vessel inside the liquid glass orb (scaled from 200x200 SVG coordinates)
+      const { heart, highlight } = getHeartPaths();
+      const heartScale = (sizePx * 0.8) / 200;
+      const hx0 = cx - 100 * heartScale;
+      const hy0 = cy - 98 * heartScale;
+
+      if (heart) {
+        bg.save();
+        bg.translate(hx0, hy0);
+        bg.scale(heartScale, heartScale);
+
+        // Dark translucent heart chamber
+        bg.fillStyle = 'rgba(28, 12, 24, 0.56)';
+        bg.fill(heart);
+
+        // Clip liquid waves & bubbles inside the heart silhouette
+        bg.save();
+        bg.clip(heart);
+
+        if (fillRatio > 0.002) {
+          const baseWaveY = 178 - fillRatio * 162;
+          const amp = 4.2 + s.waveEnergy.x * 5.2;
+          const tilt = s.slosh.x * 16;
+
+          // Back deeper liquid crest
+          bg.beginPath();
+          bg.moveTo(-10, 210);
+          for (let x = 0; x <= 210; x += 6) {
+            const normX = (x - 100) / 100;
+            const y =
+              baseWaveY +
+              normX * tilt * 0.65 +
+              Math.sin(x * 0.065 - s.wavePhase * 0.9 + 1.2) * (amp * 0.78);
+            bg.lineTo(x, y);
+          }
+          bg.lineTo(210, 210);
+          bg.closePath();
+          bg.fillStyle = 'rgba(190, 24, 72, 0.68)';
+          bg.fill();
+
+          // Front vibrant crimson-rose liquid body
+          bg.beginPath();
+          bg.moveTo(-10, 210);
+          for (let x = 0; x <= 210; x += 5) {
+            const normX = (x - 100) / 100;
+            const y =
+              baseWaveY +
+              normX * tilt +
+              Math.sin(x * 0.055 + s.wavePhase) * amp +
+              Math.cos(x * 0.11 - s.wavePhase * 1.4) * (amp * 0.35);
+            bg.lineTo(x, y);
+          }
+          bg.lineTo(210, 210);
+          bg.closePath();
+
+          const liqGrad = bg.createLinearGradient(0, baseWaveY - 12, 0, 180);
+          liqGrad.addColorStop(0, '#FFB3C6');
+          liqGrad.addColorStop(0.28, '#F43F6E');
+          liqGrad.addColorStop(0.75, '#E11D48');
+          liqGrad.addColorStop(1, '#9F1239');
+          bg.fillStyle = liqGrad;
+          bg.fill();
+
+          // Glowing liquid meniscus crest highlight
+          bg.beginPath();
+          for (let x = 0; x <= 210; x += 5) {
+            const normX = (x - 100) / 100;
+            const y =
+              baseWaveY +
+              normX * tilt +
+              Math.sin(x * 0.055 + s.wavePhase) * amp +
+              Math.cos(x * 0.11 - s.wavePhase * 1.4) * (amp * 0.35);
+            if (x === 0) bg.moveTo(x, y);
+            else bg.lineTo(x, y);
+          }
+          bg.strokeStyle = 'rgba(255, 236, 244, 0.82)';
+          bg.lineWidth = 2.4;
+          bg.stroke();
+
+          // Rising glowing bubbles inside the liquid
+          for (const bbl of s.bubbles) {
+            const bx = 24 + bbl.x * 152 + Math.sin(s.wavePhase + bbl.phase) * 3;
+            const by = baseWaveY + 10 + bbl.y * Math.max(8, 172 - baseWaveY);
+            if (by > baseWaveY + 4 && by < 176) {
+              bg.beginPath();
+              bg.arc(bx, by, bbl.r, 0, Math.PI * 2);
+              bg.fillStyle = 'rgba(255, 240, 246, 0.36)';
+              bg.fill();
+            }
+          }
+        }
+
+        bg.restore();
+
+        // Frosted-crystal rim around the heart silhouette
+        bg.strokeStyle = '#FFD6E4';
+        bg.lineWidth = 4.6;
+        bg.lineJoin = 'round';
+        bg.stroke(heart);
+
+        if (highlight) {
+          bg.strokeStyle = 'rgba(255, 255, 255, 0.68)';
+          bg.lineWidth = 3.8;
+          bg.lineCap = 'round';
+          bg.stroke(highlight);
+        }
+
+        bg.restore();
+      }
+
+      // 3. Crisp centered counter text inside the glass chamber
+      bg.font = `700 ${32 * unit}px Fredoka, "Plus Jakarta Sans", system-ui, sans-serif`;
+      bg.textAlign = 'center';
+      bg.textBaseline = 'middle';
+      bg.fillStyle = 'rgba(42, 8, 20, 0.7)';
+      bg.fillText(`${s.clicks} / ${TARGET_CLICKS}`, cx, cy + 2.5 * unit);
+      bg.fillStyle = '#FFFFFF';
+      bg.fillText(`${s.clicks} / ${TARGET_CLICKS}`, cx, cy);
+
+      if (s.completed) {
+        bg.font = `600 ${13 * unit}px "Plus Jakarta Sans", system-ui, sans-serif`;
+        bg.fillStyle = '#FFF4D6';
+        bg.fillText('★ Full!', cx, cy + 26 * unit);
+      }
+
+      bg.restore();
+
+      // 4. WebGL2 Liquid Glass refractive sphere lens
+      const pressBoost = saturate(s.press.x);
+      const tapBoost = saturate(s.waveEnergy.x * 0.45);
+      const orbDesignR = DESIGN_SIZE * 0.48;
+      const stretchX = 1 + s.hx.x * 0.045 + pressBoost * 0.075 + s.waveEnergy.x * 0.028;
+      const stretchY = 1 + s.hy.x * 0.045 + pressBoost * 0.075 - s.waveEnergy.x * 0.022;
+
+      return {
+        x: MARGIN + DESIGN_SIZE / 2,
+        y: MARGIN + DESIGN_SIZE / 2,
+        hx: orbDesignR,
+        hy: orbDesignR,
+        radius: orbDesignR,
+        bevel: 42,
+        refract: lerp(26, 40, Math.max(saturate(s.hx.x), pressBoost, tapBoost)),
+        mag: 0.065 + pressBoost * 0.055,
+        disp: 0.22,
+        blurCenter: 0.05,
+        blurEdge: 2.1,
+        frost: 0.02 * (1 - pressBoost),
+        rim: lerp(0.68, 0.9, Math.max(saturate(s.hx.x), pressBoost)),
+        caustic: 0.16,
+        inner: 0.11,
+        topRefl: 0.34,
+        shadowOpacity: 0.18,
+        shadowSoftness: 34,
+        shadowOffset: 18,
+        stretchX,
+        stretchY,
+        shiftX: 0,
+        frostCenter: '#3d1022',
+        frostEdge: '#1d0914',
+      };
+    },
+  });
+
+  useEffect(() => {
+    invalidate();
+  }, [clicks, completed, fontsReady, measuredSize, invalidate]);
 
   const registerTap = useCallback(
     async (clientX?: number, clientY?: number, rect?: DOMRect) => {
@@ -53,6 +376,19 @@ export function HeartFillGame({
       if (soundEnabled) {
         await onUnlockAudio();
       }
+
+      // Impulse liquid slosh & glass wobble on every tap
+      const s = sim.current;
+      const relX =
+        clientX !== undefined && rect && rect.width > 0
+          ? ((clientX - rect.left) / rect.width - 0.5) * 2
+          : (Math.random() - 0.5) * 1.4;
+      const sloshDir = Math.abs(relX) < 0.15 ? (popIdRef.current % 2 === 0 ? 1 : -1) : Math.sign(relX);
+      s.slosh.v += sloshDir * 4.5;
+      s.waveEnergy.v = Math.min(s.waveEnergy.v + 5.5, 9);
+      s.hx.v += 1.6;
+      s.hy.v -= 1.3;
+      invalidate();
 
       setClicks((prev) => {
         if (prev >= TARGET_CLICKS) return prev;
@@ -76,10 +412,6 @@ export function HeartFillGame({
         return next;
       });
 
-      setBouncing(true);
-      if (bounceTimerRef.current) window.clearTimeout(bounceTimerRef.current);
-      bounceTimerRef.current = window.setTimeout(() => setBouncing(false), 110);
-
       const x =
         clientX !== undefined && rect
           ? clientX - rect.left
@@ -102,21 +434,23 @@ export function HeartFillGame({
       }, 650);
       popTimersRef.current.add(cleanupId);
     },
-    [completed, soundEnabled, onUnlockAudio, onComplete]
+    [completed, soundEnabled, onUnlockAudio, onComplete, invalidate],
   );
 
   const handlePointerDown = (e: PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
+    sim.current.pressed = true;
+    invalidate();
     const rect = e.currentTarget.getBoundingClientRect();
     void registerTap(e.clientX, e.clientY, rect);
   };
 
   const progress = clicks / TARGET_CLICKS;
-  const fillTopY = 178 - progress * 160;
 
   const statusText = completed
-    ? 'Mission Accomplished! ★ Overflowing with birthday cheer!'
+    ? 'Heart Filled! ★ Overflowing with birthday cheer!'
     : clicks === 0
-      ? 'Tap rapidly on the heart 50 times to fill it up'
+      ? 'Tap rapidly on the liquid heart 50 times to fill it up'
       : clicks < 18
         ? 'Keep tapping fast!'
         : clicks < 36
@@ -131,7 +465,7 @@ export function HeartFillGame({
       <div className="flex flex-col items-center gap-6">
         <div className="space-y-1.5">
           <p className="font-display text-xs sm:text-sm font-medium tracking-wide text-[#FECACA] drop-shadow">
-            MissionJEET Celebration · Step 1 of 2
+            Birthday Celebration · Step 1 of 2
           </p>
           <h1
             className="font-display font-bold text-white text-balance leading-tight drop-shadow-[0_3px_14px_rgba(0,0,0,0.65)]"
@@ -144,14 +478,16 @@ export function HeartFillGame({
           </p>
         </div>
 
-        {/* Open Floating Heart Vessel with Radiating Ripples */}
+        {/* Liquid Glass Orb + Sloshing Heart Vessel */}
         <div className="relative flex items-center justify-center py-2">
           {/* Dynamic radial glow that intensifies as heart fills */}
           <div
             aria-hidden="true"
-            className="absolute w-64 h-64 rounded-full bg-[#FF7B9C] blur-3xl pointer-events-none transition-all duration-200"
+            className="absolute w-80 h-80 rounded-full pointer-events-none transition-all duration-200"
             style={{
-              opacity: 0.16 + progress * 0.34,
+              background:
+                'radial-gradient(circle, rgba(255,123,156,0.58) 0%, rgba(255,123,156,0.18) 45%, transparent 72%)',
+              opacity: 0.25 + progress * 0.5,
               transform: `scale(${0.85 + progress * 0.35})`,
             }}
           />
@@ -161,13 +497,31 @@ export function HeartFillGame({
             <span
               key={r.id}
               aria-hidden="true"
-              className="animate-ripple-out absolute w-52 h-52 sm:w-60 sm:h-60 rounded-full border-2 border-[#FFB6C8]/65 pointer-events-none"
+              className="animate-ripple-out absolute w-56 h-56 sm:w-64 sm:h-64 rounded-full border-2 border-[#FFB6C8]/65 pointer-events-none"
             />
           ))}
 
           <button
+            ref={boxRef}
             type="button"
+            onPointerEnter={() => {
+              sim.current.hover = true;
+              invalidate();
+            }}
+            onPointerLeave={() => {
+              sim.current.hover = false;
+              sim.current.pressed = false;
+              invalidate();
+            }}
             onPointerDown={handlePointerDown}
+            onPointerUp={() => {
+              sim.current.pressed = false;
+              invalidate();
+            }}
+            onPointerCancel={() => {
+              sim.current.pressed = false;
+              invalidate();
+            }}
             onKeyDown={(e) => {
               if (e.key === ' ' || e.key === 'Enter') {
                 e.preventDefault();
@@ -175,70 +529,14 @@ export function HeartFillGame({
               }
             }}
             aria-label={`Tap heart to fill (${clicks} of ${TARGET_CLICKS})`}
-            className="relative w-56 h-56 sm:w-64 sm:h-64 flex items-center justify-center cursor-pointer select-none touch-manipulation outline-none [-webkit-tap-highlight-color:transparent] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF9BB0] rounded-full"
-            style={{
-              transform: bouncing
-                ? 'scale(1.11)'
-                : completed
-                  ? 'scale(1.07)'
-                  : 'scale(1)',
-              transition: 'transform 110ms cubic-bezier(0.16, 1, 0.3, 1)',
-            }}
+            className="relative w-60 h-60 sm:w-68 sm:h-68 flex items-center justify-center cursor-pointer select-none touch-manipulation outline-none [-webkit-tap-highlight-color:transparent] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF9BB0] rounded-full"
           >
-            <svg
-              viewBox="0 0 200 200"
-              className="w-full h-full drop-shadow-[0_16px_36px_rgba(240,93,126,0.45)]"
+            {/* Fallback glass layer beneath WebGL2 canvas */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-2 z-0 rounded-full bg-[#240C1C]/80 border border-white/15 flex flex-col items-center justify-center pointer-events-none"
             >
-              <defs>
-                <clipPath id="heartVesselClip">
-                  <path d="M100 176 C100 176 20 124 20 66 C20 38 42 20 66 20 C82 20 94 29 100 40 C106 29 118 20 134 20 C158 20 180 38 180 66 C180 124 100 176 100 176 Z" />
-                </clipPath>
-                <linearGradient id="heartLiquidGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#FF9BB0" />
-                  <stop offset="55%" stopColor="#F05D7E" />
-                  <stop offset="100%" stopColor="#D63E62" />
-                </linearGradient>
-              </defs>
-
-              <path
-                d="M100 176 C100 176 20 124 20 66 C20 38 42 20 66 20 C82 20 94 29 100 40 C106 29 118 20 134 20 C158 20 180 38 180 66 C180 124 100 176 100 176 Z"
-                fill="rgba(36, 18, 30, 0.45)"
-              />
-
-              <g clipPath="url(#heartVesselClip)">
-                <g
-                  style={{
-                    transform: `translateY(${fillTopY}px)`,
-                    transition: 'transform 140ms cubic-bezier(0.16, 1, 0.3, 1)',
-                  }}
-                >
-                  <path
-                    className="animate-heart-wave"
-                    d="M-60 8 Q-45 0 -30 8 T0 8 T30 8 T60 8 T90 8 T120 8 T150 8 T180 8 T210 8 T240 8 T270 8 L270 220 L-60 220 Z"
-                    fill="url(#heartLiquidGrad)"
-                  />
-                </g>
-              </g>
-
-              <path
-                d="M100 176 C100 176 20 124 20 66 C20 38 42 20 66 20 C82 20 94 29 100 40 C106 29 118 20 134 20 C158 20 180 38 180 66 C180 124 100 176 100 176 Z"
-                fill="none"
-                stroke="#FFD6E2"
-                strokeWidth="5"
-                strokeLinejoin="round"
-              />
-
-              <path
-                d="M44 58 C44 43 56 36 68 38"
-                fill="none"
-                stroke="rgba(255,255,255,0.55)"
-                strokeWidth="4"
-                strokeLinecap="round"
-              />
-            </svg>
-
-            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span className="font-display font-bold text-3xl sm:text-4xl text-white drop-shadow-[0_2px_10px_rgba(60,12,28,0.75)] tabular-nums">
+              <span className="font-display font-bold text-3xl sm:text-4xl text-white tabular-nums">
                 {clicks} / {TARGET_CLICKS}
               </span>
               {completed && (
@@ -249,11 +547,23 @@ export function HeartFillGame({
               )}
             </div>
 
+            <canvas
+              ref={canvasRef}
+              aria-hidden="true"
+              className="pointer-events-none absolute z-10"
+              style={{
+                left: -MARGIN * unit,
+                top: -MARGIN * unit,
+                width: (DESIGN_SIZE + MARGIN * 2) * unit,
+                height: (DESIGN_SIZE + MARGIN * 2) * unit,
+              }}
+            />
+
             {pops.map((p) => (
               <span
                 key={p.id}
                 aria-hidden="true"
-                className={`animate-heart-pop absolute pointer-events-none font-display font-bold text-sm drop-shadow ${
+                className={`animate-heart-pop absolute z-20 pointer-events-none font-display font-bold text-sm drop-shadow ${
                   p.isPurple ? 'text-[#FECACA]' : 'text-[#FDE68A]'
                 }`}
                 style={{ left: `${p.x}px`, top: `${p.y}px` }}

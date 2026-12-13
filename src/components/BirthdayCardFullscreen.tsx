@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   BookOpen,
   Cake,
@@ -8,11 +8,11 @@ import {
   Sparkles,
   Star,
 } from 'lucide-react';
+import { GlassCard } from '@/components/liquid-glass';
 import { clockAudio } from '../audio/clockAudio';
 import { GrandFireworks } from './GrandFireworks';
 
 interface BirthdayCardFullscreenProps {
-  portraitSrc: string;
   isGrandHour: boolean;
   soundEnabled: boolean;
   onUnlockAudio: () => Promise<boolean>;
@@ -29,28 +29,89 @@ const BUNTING_COLORS = [
   '#FCA5A5',
 ];
 
-const MISSIONJEET_PILLARS = [
+// Vibrant celebratory ribbon colours that bend along the Liquid Glass card rims
+const RIBBON_COLOURS = [
+  '#ef4444',
+  '#ff6b3d',
+  '#ffd60a',
+  '#ff375f',
+  '#30d158',
+  '#bf5af2',
+];
+
+const FADE_MASK = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 1" preserveAspectRatio="none"><linearGradient id="f"><stop offset="0" stop-opacity="0"/><stop offset=".1"/><stop offset=".9"/><stop offset="1" stop-opacity="0"/></linearGradient><rect width="100" height="1" fill="url(#f)"/></svg>',
+)}")`;
+
+const fadeStyle: CSSProperties = {
+  maskImage: FADE_MASK,
+  WebkitMaskImage: FADE_MASK,
+  maskSize: '100% 100%',
+  WebkitMaskSize: '100% 100%',
+  maskRepeat: 'no-repeat',
+  WebkitMaskRepeat: 'no-repeat',
+};
+
+function MarqueeRow({
+  shift,
+  seconds,
+  reverse = false,
+}: {
+  shift: number;
+  seconds: number;
+  reverse?: boolean;
+}) {
+  const pills = [...RIBBON_COLOURS, ...RIBBON_COLOURS].map(
+    (_, i) => RIBBON_COLOURS[(i + shift) % RIBBON_COLOURS.length],
+  );
+  return (
+    <div
+      data-glass-marquee
+      className="flex w-max"
+      style={
+        {
+          '--glass-marquee-duration': `${seconds}s`,
+          animationDirection: reverse ? 'reverse' : undefined,
+        } as CSSProperties
+      }
+    >
+      {[0, 1].map((half) => (
+        <div key={half} className="flex gap-3 pr-3">
+          {pills.map((colour, i) => (
+            <span
+              key={i}
+              className="h-12 w-24 shrink-0 rounded-full opacity-80"
+              style={{ background: colour }}
+            />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const CELEBRATION_PILLARS = [
   {
-    id: 'curiosity',
-    label: 'Curiosity',
+    id: 'spark',
+    label: 'Bright Spark',
     blessing:
-      'Every big breakthrough starts with a fearless question—keep exploring new horizons and shining brightly!',
+      'Every big smile starts with your bright energy—keep exploring new horizons and shining effortlessly!',
   },
   {
-    id: 'momentum',
-    label: 'Momentum',
+    id: 'joy',
+    label: 'Pure Joy',
     blessing:
-      'Step by step, every small spark builds unstoppable momentum toward your brightest dreams and happiest days.',
+      'Step by step, every little moment builds endless joy toward your brightest dreams and happiest days.',
   },
   {
-    id: 'jeet',
-    label: 'Victory · JEET',
+    id: 'dreams',
+    label: 'Big Dreams',
     blessing:
-      'Celebrating you on December 14 with MissionJEET cheer—may every chapter ahead bring triumph, joy, and smiles!',
+      'Celebrating you on December 14—may every chapter ahead bring magic, laughter, and everything you wish for!',
   },
 ];
 
-function MissionJeetShieldIcon({ className = 'w-6 h-6' }: { className?: string }) {
+function CelebrationCrestIcon({ className = 'w-6 h-6' }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 36 36"
@@ -60,23 +121,16 @@ function MissionJeetShieldIcon({ className = 'w-6 h-6' }: { className?: string }
     >
       <path
         d="M18 3L31 8.5V17.5C31 25.2 25.4 30.8 18 33C10.6 30.8 5 25.2 5 17.5V8.5L18 3Z"
-        fill="rgba(220, 38, 38, 0.12)"
+        fill="rgba(239, 68, 68, 0.16)"
         stroke="currentColor"
         strokeWidth="2.2"
         strokeLinejoin="round"
       />
       <path
-        d="M11.5 22L16.5 14.5L20 18.5L25 11.5"
-        stroke="#D97706"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M21.5 11.5H25V15"
-        stroke="#D97706"
-        strokeWidth="2.4"
-        strokeLinecap="round"
+        d="M18 11.5C16.2 9.4 12.6 9.8 11.5 12.6C10.5 15.2 12.6 18.6 18 22.8C23.4 18.6 25.5 15.2 24.5 12.6C23.4 9.8 19.8 9.4 18 11.5Z"
+        fill="#EF4444"
+        stroke="#FCA5A5"
+        strokeWidth="1.2"
         strokeLinejoin="round"
       />
     </svg>
@@ -84,7 +138,6 @@ function MissionJeetShieldIcon({ className = 'w-6 h-6' }: { className?: string }
 }
 
 export function BirthdayCardFullscreen({
-  portraitSrc,
   isGrandHour,
   soundEnabled,
   onUnlockAudio,
@@ -92,8 +145,7 @@ export function BirthdayCardFullscreen({
   onReplayMinigames,
 }: BirthdayCardFullscreenProps) {
   const [cardOpen, setCardOpen] = useState(false);
-  const [photoError, setPhotoError] = useState(false);
-  const [activePillarId, setActivePillarId] = useState<string>('curiosity');
+  const [activePillarId, setActivePillarId] = useState<string>('spark');
   const [beaconLit, setBeaconLit] = useState(true);
   const [playingTune, setPlayingTune] = useState(false);
   const [fireworksAuto, setFireworksAuto] = useState(isGrandHour);
@@ -168,8 +220,8 @@ export function BirthdayCardFullscreen({
   };
 
   const activePillar =
-    MISSIONJEET_PILLARS.find((p) => p.id === activePillarId) ??
-    MISSIONJEET_PILLARS[0];
+    CELEBRATION_PILLARS.find((p) => p.id === activePillarId) ??
+    CELEBRATION_PILLARS[0];
 
   return (
     <div className="relative z-20 h-dvh w-screen overflow-y-auto overscroll-contain px-4 sm:px-8 pt-20 pb-12 flex flex-col items-center">
@@ -186,11 +238,12 @@ export function BirthdayCardFullscreen({
       {/* Animated Swaying Red & Gold Celebration Bunting */}
       <div
         aria-hidden="true"
+        data-glass-skip=""
         className="fixed top-0 inset-x-0 z-20 pointer-events-none flex justify-center overflow-hidden"
       >
         <svg
           viewBox="0 0 1200 72"
-          className="w-full max-w-6xl h-14 sm:h-16 animate-bunting"
+          className="w-full max-w-6xl h-14 sm:h-16 animate-bunting transform-gpu"
           preserveAspectRatio="none"
         >
           <path
@@ -215,209 +268,225 @@ export function BirthdayCardFullscreen({
         </svg>
       </div>
 
-      {/* MissionJEET Celebration Card (Cover <-> Open Keepsake Spread) */}
-      {!cardOpen ? (
+      {/* Liquid Glass Cards Stage with Sliding Ribbon Marquee Behind Rims */}
+      <div
+        data-bleed
+        data-glass-stage=""
+        className="relative my-auto shrink-0 w-full max-w-5xl flex flex-col items-center justify-center py-6 sm:py-10"
+      >
+        {/* Sliding Celebration Ribbons refracted along the GlassCard rims */}
         <div
-          key="card-cover"
-          className="animate-card-enter my-auto shrink-0 w-full max-w-xl rounded-[32px] bg-[#FFFBFB]/98 text-[#0F172A] border-2 border-[#FECACA] shadow-[0_28px_70px_-14px_rgba(20,6,10,0.8)] p-8 sm:p-12 text-center relative overflow-hidden"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 flex flex-col justify-center gap-3 overflow-hidden"
+          style={fadeStyle}
         >
-          {/* Decorative inner border */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-3.5 rounded-[22px] border border-dashed border-[#FCA5A5] pointer-events-none"
-          />
-
-          {/* Twinkling Corner Stars */}
-          <Star
-            aria-hidden="true"
-            className="animate-twinkle absolute top-7 left-7 w-4 h-4 text-[#F59E0B] fill-[#F59E0B]"
-          />
-          <Star
-            aria-hidden="true"
-            className="animate-twinkle absolute bottom-7 right-7 w-4 h-4 text-[#DC2626] fill-[#DC2626]"
-            style={{ animationDelay: '0.9s' }}
-          />
-
-          <div className="relative z-10 flex flex-col items-center gap-5 py-2">
-            {/* Twin Cake + MissionJEET Crest Seal */}
-            <div className="flex items-center justify-center gap-3">
-              <div className="animate-gentle-float w-18 h-18 rounded-full bg-[#FFF7ED] border-2 border-[#FDE68A] flex items-center justify-center text-[#D97706] shadow-sm">
-                <Cake className="w-8 h-8" />
-              </div>
-              <div
-                className="animate-gentle-float w-18 h-18 rounded-full bg-[#FEF2F2] border-2 border-[#FCA5A5] flex flex-col items-center justify-center text-[#DC2626] shadow-sm"
-                style={{ animationDelay: '0.4s' }}
-              >
-                <MissionJeetShieldIcon className="w-7 h-7" />
-                <span className="text-[9px] font-bold tracking-wider mt-0.5 text-[#0F172A]">
-                  JEET
-                </span>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <p className="text-xs sm:text-sm font-semibold text-[#DC2626]">
-                {isGrandHour
-                  ? 'MissionJEET Grand Celebration · 12:00 AM – 1:00 AM IST'
-                  : 'December 14, 2026 · MissionJEET Edition'}
-              </p>
-              <h1
-                className="font-display font-bold tracking-tight text-[#0F172A] text-balance leading-[1.12]"
-                style={{ fontSize: 'clamp(2rem, 4.6vw, 3rem)' }}
-              >
-                Happy Vaishnavi 🎐 Day to You! 💓
-              </h1>
-              <p className="text-sm sm:text-base text-[#475569] max-w-sm mx-auto leading-relaxed">
-                A special MissionJEET keepsake celebration card crafted for
-                today.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={handleToggleCard}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm sm:text-base font-semibold bg-[#DC2626] hover:bg-[#B91C1C] text-white shadow-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626]"
-              >
-                <BookOpen className="w-4 h-4 shrink-0" />
-                <span>Open Birthday Card</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handlePlayTuneClick}
-                className="inline-flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-medium bg-[#FEE2E2] hover:bg-[#FECACA] text-[#B91C1C] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Music className="w-4 h-4 shrink-0" />
-                <span>{playingTune ? 'Playing…' : 'Play Song'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void handleLaunchFireworks()}
-                className="inline-flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-medium bg-[#FEF3C7] hover:bg-[#FDE68A] text-[#92400E] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4 shrink-0" />
-                <span>Launch Fireworks</span>
-              </button>
-            </div>
-          </div>
+          <MarqueeRow shift={0} seconds={40} />
+          <MarqueeRow shift={3} seconds={48} reverse />
         </div>
-      ) : (
-        <div
-          key="card-inside"
-          className={`animate-card-enter my-auto shrink-0 w-full max-w-5xl rounded-[32px] bg-[#FFFBFB]/98 text-[#0F172A] border-2 overflow-hidden relative transition-shadow duration-500 ${
-            beaconLit
-              ? 'border-[#EF4444] shadow-[0_0_55px_-6px_rgba(220,38,38,0.48),0_28px_70px_-14px_rgba(20,6,10,0.8)]'
-              : 'border-[#CBD5E1] shadow-[0_28px_70px_-14px_rgba(20,6,10,0.8)]'
-          }`}
-        >
-          <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-            {/* Left Keepsake Portrait Polaroid & MissionJEET Spotlight */}
-            <div
-              className={`lg:col-span-5 p-6 sm:p-8 flex flex-col items-center justify-center gap-5 border-b lg:border-b-0 lg:border-r border-[#F5D0D0] relative transition-colors duration-500 ${
-                beaconLit ? 'bg-[#FEF2F2]' : 'bg-[#F8FAFC]'
-              }`}
-            >
-              {beaconLit && (
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(239,68,68,0.16),transparent_70%)] pointer-events-none"
-                />
-              )}
 
-              {/* Keepsake Polaroid Frame */}
-              <div className="relative z-10 w-full max-w-[260px] bg-white p-3 pb-5 rounded-2xl shadow-[0_14px_30px_-10px_rgba(15,23,42,0.2)] border border-[#FECACA] -rotate-1">
-                <span
-                  aria-hidden="true"
-                  className="absolute -top-2.5 left-1/2 -translate-x-1/2 w-16 h-5 bg-[#EF4444]/75 rounded-sm rotate-1"
-                />
+        {!cardOpen ? (
+          <GlassCard
+            key="card-cover"
+            live
+            backdrop="[data-glass-stage]"
+            tint={0.68}
+            blur={4}
+            className="animate-card-enter w-full max-w-xl p-8 sm:p-11 text-center relative"
+          >
+            {/* Twinkling Corner Stars */}
+            <Star
+              aria-hidden="true"
+              className="animate-twinkle absolute top-6 left-6 w-4 h-4 text-[#FBBF24] fill-[#FBBF24]"
+            />
+            <Star
+              aria-hidden="true"
+              className="animate-twinkle absolute bottom-6 right-6 w-4 h-4 text-[#F87171] fill-[#F87171]"
+              style={{ animationDelay: '0.9s' }}
+            />
 
-                <div className="aspect-[3/4] w-full rounded-xl overflow-hidden bg-[#FEE2E2]">
-                  {!photoError ? (
-                    <img
-                      src={portraitSrc}
-                      alt="Birthday portrait"
-                      referrerPolicy="no-referrer"
-                      onError={() => setPhotoError(true)}
-                      className="w-full h-full object-cover object-top"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-[#DC2626]">
-                      <Heart className="w-12 h-12" />
-                    </div>
-                  )}
+            <div className="relative z-10 flex flex-col items-center gap-5 py-2">
+              {/* Twin Cake + Celebration Crest Seal */}
+              <div className="flex items-center justify-center gap-3">
+                <div className="animate-gentle-float w-17 h-17 rounded-full bg-white/10 border border-white/25 flex items-center justify-center text-[#FBBF24] shadow-sm">
+                  <Cake className="w-8 h-8" />
                 </div>
+                <div
+                  className="animate-gentle-float w-17 h-17 rounded-full bg-[#EF4444]/18 border border-[#FCA5A5]/45 flex flex-col items-center justify-center text-[#FECACA] shadow-sm"
+                  style={{ animationDelay: '0.4s' }}
+                >
+                  <CelebrationCrestIcon className="w-7 h-7" />
+                  <span className="text-[9px] font-bold tracking-wider mt-0.5 text-white">
+                    DEC 14
+                  </span>
+                </div>
+              </div>
 
-                <p className="font-display text-center text-xs sm:text-sm font-medium text-[#B91C1C] mt-3">
-                  December 14, 2026 · MissionJEET
+              <div className="space-y-2">
+                <p className="text-xs sm:text-sm font-semibold text-[#FCA5A5]">
+                  {isGrandHour
+                    ? 'Midnight Grand Celebration · 12:00 AM – 1:00 AM IST'
+                    : 'December 14, 2026 · Special Edition'}
+                </p>
+                <h1
+                  className="font-display font-bold tracking-tight text-white text-balance leading-[1.12]"
+                  style={{ fontSize: 'clamp(2rem, 4.6vw, 3rem)' }}
+                >
+                  Happy Vaishnavi Day to You! 💓
+                </h1>
+                <p className="text-sm sm:text-base text-white/75 max-w-sm mx-auto leading-relaxed">
+                  A special Liquid Glass keepsake celebration card crafted just
+                  for today.
                 </p>
               </div>
 
-              {/* Interactive MissionJEET Victory Spotlight Toggle */}
-              <button
-                type="button"
-                onClick={handleToggleBeacon}
-                className={`relative z-10 inline-flex items-center gap-2.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
-                  beaconLit
-                    ? 'bg-[#DC2626] hover:bg-[#B91C1C] text-white border-[#B91C1C] shadow-[0_8px_20px_-6px_rgba(220,38,38,0.5)]'
-                    : 'bg-white hover:bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
-                }`}
-              >
-                <Compass className="w-4 h-4 shrink-0" />
-                <span>
-                  {beaconLit
-                    ? 'MissionJEET Spotlight: On'
-                    : 'Enable Spotlight'}
-                </span>
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={handleToggleCard}
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm sm:text-base font-semibold bg-[#EF4444] hover:bg-[#DC2626] text-white shadow-lg transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF4444]"
+                >
+                  <BookOpen className="w-4 h-4 shrink-0" />
+                  <span>Open Birthday Card</span>
+                </button>
 
-              {/* Keepsake Postmark Stamp */}
-              <div className="relative z-10 flex items-center gap-2.5 text-xs text-[#475569]">
-                <MissionJeetShieldIcon className="w-4 h-4 text-[#DC2626]" />
-                <span className="font-mono-tabular tracking-wider">
-                  DEC 14 · MISSIONJEET
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>EdTech Edition</span>
+                <button
+                  type="button"
+                  onClick={handlePlayTuneClick}
+                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-medium bg-white/12 hover:bg-white/20 text-white border border-white/20 transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Music className="w-4 h-4 shrink-0 text-[#FCA5A5]" />
+                  <span>{playingTune ? 'Playing…' : 'Play Song'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleLaunchFireworks()}
+                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-medium bg-[#F59E0B]/20 hover:bg-[#F59E0B]/30 text-[#FDE68A] border border-[#FBBF24]/35 transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4 shrink-0 text-[#FBBF24]" />
+                  <span>Launch Fireworks</span>
+                </button>
               </div>
             </div>
+          </GlassCard>
+        ) : (
+          <div
+            key="card-inside"
+            className="animate-card-enter relative w-full flex flex-col lg:flex-row items-stretch justify-center gap-5"
+          >
+            {beaconLit && (
+              <div
+                aria-hidden="true"
+                data-glass-skip=""
+                className="pointer-events-none absolute -inset-8 rounded-[42px]"
+                style={{
+                  background:
+                    'radial-gradient(circle at 30% 45%, rgba(239,68,68,0.22), transparent 68%)',
+                }}
+              />
+            )}
 
-            {/* Right Greeting Letter & MissionJEET Interactive Pillars */}
-            <div className="lg:col-span-7 p-6 sm:p-9 flex flex-col justify-between gap-6 bg-white">
+            {/* Left Liquid Glass Card: Keepsake Date Medallion & Spotlight */}
+            <GlassCard
+              live
+              backdrop="[data-glass-stage]"
+              except="[data-glass-host]"
+              tint={0.66}
+              blur={4}
+              className="w-full lg:w-80 shrink-0 p-6 sm:p-7 flex flex-col items-center justify-between gap-6 text-center"
+            >
+              <div className="w-full flex items-center justify-between text-xs font-semibold text-white/70">
+                <span>DEC 14 · BIRTHDAY</span>
+                <span className="tabular-nums text-[#FCA5A5]">2026</span>
+              </div>
+
+              <div className="space-y-4 py-2">
+                <div className="mx-auto w-24 h-24 rounded-full bg-gradient-to-br from-[#EF4444]/25 via-[#F59E0B]/15 to-[#EC4899]/20 border border-white/25 flex items-center justify-center relative shadow-inner">
+                  <Heart className="w-11 h-11 text-[#F87171] fill-[#EF4444]/35" />
+                  <Sparkles className="w-4 h-4 text-[#FBBF24] absolute top-3 right-3 animate-twinkle" />
+                </div>
+
+                <div className="space-y-1">
+                  <p className="font-display text-xl font-bold text-white">
+                    Vaishnavi Day
+                  </p>
+                  <p className="text-xs sm:text-sm font-medium text-[#FCA5A5]">
+                    December 14, 2026
+                  </p>
+                  <p className="text-xs text-white/70 leading-relaxed pt-1 max-w-[210px] mx-auto">
+                    Make a wish, shine bright, and enjoy every magical moment
+                    today.
+                  </p>
+                </div>
+              </div>
+
+              <div className="w-full flex flex-col items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleToggleBeacon}
+                  className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
+                    beaconLit
+                      ? 'bg-[#EF4444] hover:bg-[#DC2626] text-white border-[#F87171]/60 shadow-[0_8px_20px_-6px_rgba(239,68,68,0.55)]'
+                      : 'bg-white/10 hover:bg-white/15 text-white/85 border-white/20'
+                  }`}
+                >
+                  <Compass className="w-4 h-4 shrink-0" />
+                  <span>
+                    {beaconLit
+                      ? 'Birthday Spotlight: On'
+                      : 'Enable Spotlight'}
+                  </span>
+                </button>
+
+                <div className="flex items-center gap-2 text-xs text-white/60">
+                  <CelebrationCrestIcon className="w-4 h-4 text-[#F87171]" />
+                  <span>Vaishnavi Edition</span>
+                </div>
+              </div>
+            </GlassCard>
+
+            {/* Right Liquid Glass Card: Birthday Letter, Wishes & Controls */}
+            <GlassCard
+              live
+              backdrop="[data-glass-stage]"
+              except="[data-glass-host]"
+              tint={0.68}
+              blur={4}
+              className="flex-1 p-6 sm:p-8 flex flex-col justify-between gap-6"
+            >
               <div className="space-y-5">
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-xs sm:text-sm font-semibold text-[#DC2626] inline-flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 shrink-0 text-[#F59E0B]" />
+                  <span className="text-xs sm:text-sm font-semibold text-[#FCA5A5] inline-flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 shrink-0 text-[#FBBF24]" />
                     <span>
                       {isGrandHour
                         ? 'Grand Midnight Hour · 12 AM – 1 AM IST'
-                        : 'MissionJEET Celebration Card'}
+                        : 'Birthday Celebration Card'}
                     </span>
                   </span>
 
                   <button
                     type="button"
                     onClick={handleToggleCard}
-                    className="text-xs font-medium text-[#64748B] hover:text-[#0F172A] underline underline-offset-4 cursor-pointer whitespace-nowrap shrink-0"
+                    className="text-xs font-medium text-white/65 hover:text-white underline underline-offset-4 cursor-pointer whitespace-nowrap shrink-0"
                   >
                     Close Cover
                   </button>
                 </div>
 
                 <h1
-                  className="font-display font-bold tracking-tight text-[#0F172A] text-balance leading-[1.12]"
+                  className="font-display font-bold tracking-tight text-white text-balance leading-[1.12]"
                   style={{ fontSize: 'clamp(1.85rem, 3.8vw, 2.75rem)' }}
                 >
-                  Happy Vaishnavi 🎐 Day to You! 💓
+                  Happy Vaishnavi Day to You! 💓
                 </h1>
 
                 {/* Heartfelt Birthday Greeting Letter */}
-                <div className="rounded-2xl bg-[#FFFDFD] border border-[#F1E0E0] p-5 sm:p-6 space-y-3">
-                  <p className="font-display text-base sm:text-lg font-semibold text-[#DC2626]">
-                    Happyyyy Birthdayyyyy Vaishnavi!🎐 🎀✨
+                <div className="rounded-2xl bg-white/[0.06] border border-white/12 p-5 sm:p-6 space-y-3">
+                  <p className="font-display text-base sm:text-lg font-semibold text-[#FCA5A5]">
+                    Happyyyy Birthdayyyyy Vaishnavi! 🎀✨
                   </p>
-                  <div className="space-y-2.5 text-sm sm:text-[15px] text-[#334155] leading-relaxed">
+                  <div className="space-y-2.5 text-sm sm:text-[15px] text-white/85 leading-relaxed">
                     <p>
                       Wishing you a day filled with the biggest smiles, sweetest
                       surprises, endless laughter, and all the happiness you
@@ -429,19 +498,19 @@ export function BirthdayCardFullscreen({
                       keep smiling, and never lose that little spark that makes
                       you you. 🥹💗
                     </p>
-                    <p className="font-medium text-[#0F172A]">
+                    <p className="font-medium text-white">
                       Have the most magical birthday everrrr!!
                     </p>
                   </div>
-                  <p className="font-display text-sm sm:text-base font-medium text-[#D97706] pt-1">
+                  <p className="font-display text-sm sm:text-base font-medium text-[#FBBF24] pt-1">
                     Lots of happiness, today and always! 🌷cutie
                   </p>
                 </div>
 
-                {/* MissionJEET Interactive Celebration Pillars */}
+                {/* Interactive Celebration Wishes */}
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    {MISSIONJEET_PILLARS.map((pillar, index) => {
+                    {CELEBRATION_PILLARS.map((pillar, index) => {
                       const active = pillar.id === activePillarId;
                       return (
                         <button
@@ -450,8 +519,8 @@ export function BirthdayCardFullscreen({
                           onClick={() => void handleSelectPillar(pillar.id, index)}
                           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 ${
                             active
-                              ? 'bg-[#DC2626] text-white'
-                              : 'bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C]'
+                              ? 'bg-[#EF4444] text-white'
+                              : 'bg-white/10 hover:bg-white/18 text-white/80'
                           }`}
                         >
                           <Star className="w-3 h-3 shrink-0" />
@@ -460,18 +529,18 @@ export function BirthdayCardFullscreen({
                       );
                     })}
                   </div>
-                  <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+                  <p className="text-xs sm:text-sm text-white/75 leading-relaxed">
                     {activePillar.blessing}
                   </p>
                 </div>
               </div>
 
               {/* Action Bar */}
-              <div className="pt-4 border-t border-[#E2E8F0] flex flex-wrap items-center gap-2.5">
+              <div className="pt-4 border-t border-white/15 flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={handlePlayTuneClick}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-[#DC2626] hover:bg-[#B91C1C] text-white transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626]"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-[#EF4444] hover:bg-[#DC2626] text-white transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF4444]"
                 >
                   <Music className="w-4 h-4 shrink-0" />
                   <span>
@@ -482,9 +551,9 @@ export function BirthdayCardFullscreen({
                 <button
                   type="button"
                   onClick={() => void handleLaunchFireworks()}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-[#FEF3C7] hover:bg-[#FDE68A] text-[#92400E] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-[#F59E0B]/20 hover:bg-[#F59E0B]/30 text-[#FDE68A] border border-[#FBBF24]/35 transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Sparkles className="w-4 h-4 shrink-0" />
+                  <Sparkles className="w-4 h-4 shrink-0 text-[#FBBF24]" />
                   <span>Launch Fireworks</span>
                 </button>
 
@@ -494,8 +563,8 @@ export function BirthdayCardFullscreen({
                     onClick={() => setFireworksAuto((prev) => !prev)}
                     className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
                       fireworksAuto
-                        ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                        : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                        ? 'bg-white/20 text-white border-white/35'
+                        : 'bg-white/8 text-white/70 border-white/15 hover:bg-white/15'
                     }`}
                   >
                     <span>
@@ -507,16 +576,16 @@ export function BirthdayCardFullscreen({
                 <button
                   type="button"
                   onClick={onReplayMinigames}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-white/10 hover:bg-white/18 text-white/90 border border-white/15 transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Heart className="w-4 h-4 shrink-0 text-[#DC2626]" />
+                  <Heart className="w-4 h-4 shrink-0 text-[#F87171]" />
                   <span>Replay Minigames</span>
                 </button>
               </div>
-            </div>
+            </GlassCard>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

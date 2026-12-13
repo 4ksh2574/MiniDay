@@ -164,7 +164,7 @@ export function CakeCandlesGame({
       <div className="flex flex-col items-center gap-5">
         <div className="space-y-1.5">
           <p className="font-display text-xs sm:text-sm font-medium tracking-wide text-[#FECACA] drop-shadow">
-            MissionJEET Celebration · Step 2 of 2
+            Birthday Celebration · Step 2 of 2
           </p>
           <h1
             className="font-display font-bold text-white text-balance leading-tight drop-shadow-[0_3px_14px_rgba(0,0,0,0.65)]"
@@ -174,7 +174,7 @@ export function CakeCandlesGame({
           </h1>
           <p className="text-sm sm:text-base text-[#FEE2E2]/90 drop-shadow">
             {litCount === 0
-              ? 'All wishes locked in — opening your MissionJEET Card!'
+              ? 'All wishes locked in — opening your Birthday Card!'
               : 'Tap each glowing flame to blow it out (or blow into your mic)'}
           </p>
         </div>

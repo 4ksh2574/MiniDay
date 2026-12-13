@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { roundRect } from './liquid-glass/controls/glass/draw';
 import {
   HOVER_X,
@@ -105,7 +105,7 @@ function drawDigitHalf(
   ctx.restore();
 }
 
-export function FlipUnit({
+export const FlipUnit = memo(function FlipUnit({
   value,
   label,
   accent = false,
@@ -358,13 +358,13 @@ export function FlipUnit({
         }}
         className="relative w-[78px] h-[96px] sm:w-[116px] sm:h-[138px] md:w-[144px] md:h-[168px] lg:w-[164px] lg:h-[192px] rounded-2xl sm:rounded-3xl cursor-default touch-manipulation"
       >
-        {/* Seamless CSS glass fallback if WebGL2 isn't mounted yet */}
+        {/* Seamless glass fallback if WebGL2 isn't mounted yet */}
         <div
           aria-hidden="true"
-          className={`absolute inset-0 z-0 rounded-2xl sm:rounded-3xl flex items-center justify-center backdrop-blur-xl border ${
+          className={`absolute inset-0 z-0 rounded-2xl sm:rounded-3xl flex items-center justify-center border ${
             accent
-              ? 'bg-[#360E17]/75 border-[#F87171]/35'
-              : 'bg-[#12141F]/75 border-white/15'
+              ? 'bg-[#360E17]/88 border-[#F87171]/35'
+              : 'bg-[#12141F]/88 border-white/15'
           }`}
         >
           <span
@@ -401,4 +401,4 @@ export function FlipUnit({
       </span>
     </div>
   );
-}
+});

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 
 interface Particle {
   x: number;
@@ -30,7 +30,9 @@ interface StorybookParticlesProps {
   mode?: 'normal' | 'final-hour' | 'grand-hour';
 }
 
-export function StorybookParticles({ mode = 'normal' }: StorybookParticlesProps) {
+export const StorybookParticles = memo(function StorybookParticles({
+  mode = 'normal',
+}: StorybookParticlesProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -45,12 +47,12 @@ export function StorybookParticles({ mode = 'normal' }: StorybookParticlesProps)
 
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
@@ -89,6 +91,32 @@ export function StorybookParticles({ mode = 'normal' }: StorybookParticlesProps)
       rotationSpeed: (Math.random() - 0.5) * 0.012,
     }));
 
+    // Pre-render one soft radial sprite per palette color to avoid per-frame gradient allocations
+    const spriteSize = 32;
+    const halfSprite = spriteSize / 2;
+    const glowSprites = PALETTE.map((color) => {
+      const off = document.createElement('canvas');
+      off.width = spriteSize;
+      off.height = spriteSize;
+      const octx = off.getContext('2d');
+      if (octx) {
+        const grad = octx.createRadialGradient(
+          halfSprite,
+          halfSprite,
+          0,
+          halfSprite,
+          halfSprite,
+          halfSprite
+        );
+        grad.addColorStop(0, `rgba(${color}, 1)`);
+        grad.addColorStop(0.55, `rgba(${color}, 0.45)`);
+        grad.addColorStop(1, `rgba(${color}, 0)`);
+        octx.fillStyle = grad;
+        octx.fillRect(0, 0, spriteSize, spriteSize);
+      }
+      return off;
+    });
+
     let rafId = 0;
     let tick = 0;
 
@@ -100,33 +128,32 @@ export function StorybookParticles({ mode = 'normal' }: StorybookParticlesProps)
       alpha: number,
       color: string
     ) => {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(rotation);
-      ctx.fillStyle = `rgba(${color}, ${alpha})`;
-      ctx.beginPath();
       const outer = r * 2.1;
       const inner = r * 0.48;
+      ctx.fillStyle = `rgba(${color}, ${alpha})`;
+      ctx.beginPath();
       for (let i = 0; i < 4; i++) {
-        const angle = (i * Math.PI) / 2;
+        const angle = rotation + (i * Math.PI) / 2;
         const nextHalf = angle + Math.PI / 4;
+        const ox = x + Math.cos(angle) * outer;
+        const oy = y + Math.sin(angle) * outer;
         if (i === 0) {
-          ctx.moveTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
+          ctx.moveTo(ox, oy);
         } else {
-          ctx.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
+          ctx.lineTo(ox, oy);
         }
-        ctx.lineTo(Math.cos(nextHalf) * inner, Math.sin(nextHalf) * inner);
+        ctx.lineTo(x + Math.cos(nextHalf) * inner, y + Math.sin(nextHalf) * inner);
       }
       ctx.closePath();
       ctx.fill();
-      ctx.restore();
     };
 
     const renderFrame = () => {
       ctx.clearRect(0, 0, width, height);
       tick += 1;
 
-      for (const p of particles) {
+      for (let idx = 0; idx < particles.length; idx++) {
+        const p = particles[idx];
         if (!reducedMotion) {
           p.x += p.vx + Math.sin(tick * p.swaySpeed + p.phase) * p.swayAmp * 0.35;
           p.y += p.vy;
@@ -147,22 +174,16 @@ export function StorybookParticles({ mode = 'normal' }: StorybookParticlesProps)
         if (p.isStar) {
           drawFourPointStar(p.x, p.y, p.radius, p.rotation, alpha, p.color);
         } else {
-          const grad = ctx.createRadialGradient(
-            p.x,
-            p.y,
-            0,
-            p.x,
-            p.y,
-            p.radius * 2.4
+          const glowRadius = p.radius * 2.4;
+          ctx.globalAlpha = alpha;
+          ctx.drawImage(
+            glowSprites[idx % glowSprites.length],
+            p.x - glowRadius,
+            p.y - glowRadius,
+            glowRadius * 2,
+            glowRadius * 2
           );
-          grad.addColorStop(0, `rgba(${p.color}, ${alpha})`);
-          grad.addColorStop(0.55, `rgba(${p.color}, ${alpha * 0.45})`);
-          grad.addColorStop(1, `rgba(${p.color}, 0)`);
-
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.radius * 2.4, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.globalAlpha = 1;
         }
       }
 
@@ -183,7 +204,8 @@ export function StorybookParticles({ mode = 'normal' }: StorybookParticlesProps)
     <canvas
       ref={canvasRef}
       aria-hidden="true"
+      data-glass-skip=""
       className="fixed inset-0 z-10 pointer-events-none"
     />
   );
-}
+});

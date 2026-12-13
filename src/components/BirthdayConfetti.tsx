@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 
 interface ConfettiPiece {
   x: number;
@@ -24,7 +24,7 @@ const CONFETTI_COLORS = [
   '#FCA5A5', // soft coral red
 ];
 
-export function BirthdayConfetti() {
+export const BirthdayConfetti = memo(function BirthdayConfetti() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -39,12 +39,12 @@ export function BirthdayConfetti() {
 
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
@@ -76,35 +76,34 @@ export function BirthdayConfetti() {
 
     const pieces: ConfettiPiece[] = [];
     // Initial celebratory twin-side + center cannon burst
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < 16; i++) {
       pieces.push(createBurstPiece(width * 0.18, height * 0.82, 0.35));
       pieces.push(createBurstPiece(width * 0.82, height * 0.82, -0.35));
     }
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < 16; i++) {
       pieces.push(createBurstPiece(width * 0.5, height * 0.85, 0));
     }
 
     let rafId = 0;
 
     const drawStar = (x: number, y: number, r: number, rot: number, color: string) => {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(rot);
       ctx.fillStyle = color;
       ctx.beginPath();
       for (let i = 0; i < 4; i++) {
-        const a = (i * Math.PI) / 2;
+        const a = rot + (i * Math.PI) / 2;
         const b = a + Math.PI / 4;
-        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-        ctx.lineTo(Math.cos(b) * r * 0.42, Math.sin(b) * r * 0.42);
+        const ox = x + Math.cos(a) * r;
+        const oy = y + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(ox, oy);
+        else ctx.lineTo(ox, oy);
+        ctx.lineTo(x + Math.cos(b) * r * 0.42, y + Math.sin(b) * r * 0.42);
       }
       ctx.closePath();
       ctx.fill();
-      ctx.restore();
     };
 
     const render = () => {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
 
       for (let i = 0; i < pieces.length; i++) {
@@ -129,15 +128,22 @@ export function BirthdayConfetti() {
         }
 
         if (p.isStar) {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           drawStar(p.x, p.y, p.w * 0.72, p.rotation, p.color);
         } else {
-          ctx.save();
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.rotation);
-          ctx.scale(1, Math.cos(p.tilt));
+          const cos = Math.cos(p.rotation);
+          const sin = Math.sin(p.rotation);
+          const scaleY = Math.cos(p.tilt);
+          ctx.setTransform(
+            cos * dpr,
+            sin * dpr,
+            -sin * scaleY * dpr,
+            cos * scaleY * dpr,
+            p.x * dpr,
+            p.y * dpr
+          );
           ctx.fillStyle = p.color;
           ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
-          ctx.restore();
         }
       }
 
@@ -158,7 +164,8 @@ export function BirthdayConfetti() {
     <canvas
       ref={canvasRef}
       aria-hidden="true"
+      data-glass-skip=""
       className="fixed inset-0 z-[15] pointer-events-none"
     />
   );
-}
+});

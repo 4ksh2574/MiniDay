@@ -2030,7 +2030,7 @@ function createEngine(): GlassEngine | null {
    * most, and by more than 1 on fewer than one pixel in a thousand. A blob with a glass of its own (a surface that opens)
    * frosts by a different amount at every point, and keeps the one pass too.
    */
-  const FROST_PASS = { area: 150_000, sigma: 5, texel: 2.5, most: 3 }
+  const FROST_PASS = { area: 60_000, sigma: 3.0, texel: 2.0, most: 3 }
   gl.uniform1i(gl.getUniformLocation(program, 'uFrostPic'), 3)
   const frostPassAt = gl.getUniformLocation(program, 'uFrostPass')
   /** What uFrostPass.x holds now. */
@@ -2659,7 +2659,8 @@ function createEngine(): GlassEngine | null {
       st.width = `${m.width}px`
       st.height = `${m.height}px`
     }
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const isLargeFrosted = !!(m.refraction && (m.refraction.blur ?? 0) >= 2 && m.width * m.height > 70_000)
+    const dpr = Math.min(window.devicePixelRatio || 1, isLargeFrosted ? 1.15 : 2)
     const devW = Math.max(2, Math.round(m.width * dpr))
     const devH = Math.max(2, Math.round(m.height * dpr))
     if (v.canvas.width !== devW || v.canvas.height !== devH) {

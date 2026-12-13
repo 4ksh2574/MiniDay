@@ -72,12 +72,12 @@ export function GrandFireworks({
 
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
@@ -306,6 +306,7 @@ export function GrandFireworks({
     <canvas
       ref={canvasRef}
       aria-hidden="true"
+      data-glass-skip=""
       className="fixed inset-0 z-[14] pointer-events-none"
     />
   );

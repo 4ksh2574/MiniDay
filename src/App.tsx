@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Sparkles } from 'lucide-react';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { clockAudio } from './audio/clockAudio';
 import { FlipUnit } from './components/FlipUnit';
@@ -9,7 +9,6 @@ import { HeartFillGame } from './components/HeartFillGame';
 import { CakeCandlesGame } from './components/CakeCandlesGame';
 import { BirthdayConfetti } from './components/BirthdayConfetti';
 import { BirthdayCardFullscreen } from './components/BirthdayCardFullscreen';
-import doomsdayBgImg from './assets/images/doomsday_bg_styled_1796647072566.jpg';
 
 // Exact target: 12:00 AM December 14, 2026 IST (UTC+05:30)
 const TARGET_EPOCH_MS = Date.parse('2026-12-14T00:00:00+05:30');
@@ -37,7 +36,7 @@ interface FloatingWish {
 const FINAL_HOUR_WHISPERS = [
   'The final hour before 12:00 AM IST is ticking down ⚡',
   'Midnight celebration unlocks at 12:00 AM ✨',
-  'Less than an hour until Happy Vaishnavi 🎐 Day begins 💓',
+  'Less than an hour until Happy Vaishnavi Day begins 💓',
   'Send a victory star while the final minutes tick down ★',
 ];
 
@@ -53,6 +52,8 @@ function getTimeBreakdown(nowMs: number): TimeBreakdown {
     seconds: totalSeconds % 60,
   };
 }
+
+const SoundSwitch = memo(Switch);
 
 export default function App() {
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -276,6 +277,10 @@ export default function App() {
     setPhase('heart');
   }, []);
 
+  const handleBackToCountdown = useCallback(() => {
+    setPhase('countdown');
+  }, []);
+
   const soundActive = soundEnabled && audioUnlocked;
   const particleMode = isGrandHour
     ? 'grand-hour'
@@ -313,18 +318,18 @@ export default function App() {
         }}
       />
 
-      {/* Ambient Crimson Red & Warm Gold Glows */}
+      {/* Ambient Crimson Red & Warm Gold Glows (zero-blur radial gradients) */}
       <div
         aria-hidden="true"
-        className="absolute -top-32 left-1/2 -translate-x-1/2 w-[90vw] max-w-4xl h-[420px] rounded-full bg-[#DC2626]/22 blur-[120px] pointer-events-none"
-      />
-      <div
-        aria-hidden="true"
-        className="absolute -bottom-32 left-1/4 w-[60vw] max-w-2xl h-[340px] rounded-full bg-[#EF4444]/14 blur-[110px] pointer-events-none"
-      />
-      <div
-        aria-hidden="true"
-        className="absolute bottom-10 right-1/5 w-[45vw] max-w-xl h-[280px] rounded-full bg-[#F59E0B]/12 blur-[110px] pointer-events-none"
+        data-glass-skip=""
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background: [
+            'radial-gradient(ellipse 55% 38% at 50% 0%, rgba(220,38,38,0.22) 0%, transparent 72%)',
+            'radial-gradient(ellipse 42% 32% at 35% 100%, rgba(239,68,68,0.14) 0%, transparent 72%)',
+            'radial-gradient(ellipse 35% 28% at 75% 88%, rgba(245,158,11,0.12) 0%, transparent 72%)',
+          ].join(', '),
+        }}
       />
 
       {/* Floating Starlight Particles (z-10, behind interactive stages) */}
@@ -333,9 +338,23 @@ export default function App() {
       {/* Celebratory Confetti Cannon on Final Card */}
       {phase === 'card' && <BirthdayConfetti />}
 
+      {/* Back to Live Countdown (only shown during early pre-midnight vibe check) */}
+      {phase !== 'countdown' && breakdown.totalSeconds > 0 && (
+        <div className="fixed top-6 left-6 z-30 flex items-center">
+          <button
+            type="button"
+            onClick={handleBackToCountdown}
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-xs font-medium tracking-wide bg-white/[0.06] hover:bg-white/[0.12] text-white/80 hover:text-white border border-white/15 backdrop-blur-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer shadow-[0_6px_20px_-6px_rgba(0,0,0,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF4444]"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+            <span>Back to Clock</span>
+          </button>
+        </div>
+      )}
+
       {/* Liquid Glass Floating Sound Switch */}
       <div className="fixed top-6 right-7 sm:right-8 z-30 flex items-center">
-        <Switch
+        <SoundSwitch
           label=""
           ariaLabel={soundActive ? 'Mute sound' : 'Turn sound on'}
           size="md"
@@ -352,11 +371,12 @@ export default function App() {
           {/* Subtle Crimson & Gold Glow Behind Clock Tiles */}
           <div
             aria-hidden="true"
-            className={`absolute top-1/2 -translate-y-1/2 left-1/2 -translate-x-1/2 w-[88%] max-w-2xl h-44 rounded-full blur-3xl pointer-events-none transition-opacity duration-500 ${
-              isFinalHour
-                ? 'bg-gradient-to-r from-[#DC2626]/35 via-[#FBBF24]/24 to-[#EF4444]/30'
-                : 'bg-[#DC2626]/24'
-            }`}
+            className="absolute top-1/2 -translate-y-1/2 left-1/2 -translate-x-1/2 w-[92%] max-w-3xl h-72 pointer-events-none transition-opacity duration-500"
+            style={{
+              background: isFinalHour
+                ? 'radial-gradient(ellipse 52% 48% at 50% 50%, rgba(251,191,36,0.24) 0%, rgba(220,38,38,0.24) 45%, transparent 75%)'
+                : 'radial-gradient(ellipse 52% 48% at 50% 50%, rgba(220,38,38,0.24) 0%, transparent 75%)',
+            }}
           />
 
           {/* Special After-11 PM IST Final Hour Header */}
@@ -481,7 +501,6 @@ export default function App() {
       {/* Stage 5: Full-Screen Celebration Card */}
       {phase === 'card' && (
         <BirthdayCardFullscreen
-          portraitSrc={doomsdayBgImg}
           isGrandHour={isGrandHour}
           soundEnabled={soundEnabled}
           onUnlockAudio={unlockAudio}
