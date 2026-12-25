@@ -1,0 +1,157 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasValidPublishToken() {
+      return existsAfter(/databases/$(database)/documents/publishTokens/celebration) &&
+        getAfter(/databases/$(database)/documents/publishTokens/celebration).data.passcode == '2574' &&
+        getAfter(/databases/$(database)/documents/publishTokens/celebration).data.updatedAt == request.time;
+    }
+
+    function isValidPublishTokenWrite(data) {
+      return data.keys().hasAll(['passcode', 'updatedAt']) &&
+        data.keys().hasOnly(['passcode', 'updatedAt']) &&
+        data.passcode is string &&
+        data.passcode.size() >= 4 &&
+        data.passcode.size() <= 16 &&
+        data.passcode == '2574' &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidHexColor(val) {
+      return val is string &&
+        val.size() == 7 &&
+        val.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isValidOptionalImage(val) {
+      return val is string &&
+        val.size() <= 200000 &&
+        (val == '' || val.matches('^(https?://|/|data:image/(png|jpeg|jpg|webp|gif);base64,).*$'));
+    }
+
+    function isValidCelebrationSettings(data) {
+      return data.keys().hasAll([
+          'targetIsoIst',
+          'occasionName',
+          'shortBadge',
+          'editionLabel',
+          'introHeadline',
+          'introSubtitle',
+          'cardCoverSubtitle',
+          'cardGreetingTitle',
+          'cardMessage',
+          'cardSignOff',
+          'cardHighlightNote',
+          'accentColor',
+          'clockBgColor',
+          'clockBgImage',
+          'finalCardImage',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'targetIsoIst',
+          'occasionName',
+          'shortBadge',
+          'editionLabel',
+          'introHeadline',
+          'introSubtitle',
+          'cardCoverSubtitle',
+          'cardGreetingTitle',
+          'cardMessage',
+          'cardSignOff',
+          'cardHighlightNote',
+          'accentColor',
+          'clockBgColor',
+          'clockBgImage',
+          'finalCardImage',
+          'updatedAt'
+        ]) &&
+        data.targetIsoIst is string &&
+        data.targetIsoIst.size() == 25 &&
+        data.targetIsoIst.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\+05:30$') &&
+        data.occasionName is string && data.occasionName.size() >= 1 && data.occasionName.size() <= 60 &&
+        data.shortBadge is string && data.shortBadge.size() >= 1 && data.shortBadge.size() <= 16 &&
+        data.editionLabel is string && data.editionLabel.size() >= 1 && data.editionLabel.size() <= 80 &&
+        data.introHeadline is string && data.introHeadline.size() >= 1 && data.introHeadline.size() <= 100 &&
+        data.introSubtitle is string && data.introSubtitle.size() >= 1 && data.introSubtitle.size() <= 180 &&
+        data.cardCoverSubtitle is string && data.cardCoverSubtitle.size() >= 1 && data.cardCoverSubtitle.size() <= 180 &&
+        data.cardGreetingTitle is string && data.cardGreetingTitle.size() >= 1 && data.cardGreetingTitle.size() <= 100 &&
+        data.cardMessage is string && data.cardMessage.size() >= 1 && data.cardMessage.size() <= 1500 &&
+        data.cardSignOff is string && data.cardSignOff.size() >= 1 && data.cardSignOff.size() <= 120 &&
+        data.cardHighlightNote is string && data.cardHighlightNote.size() >= 1 && data.cardHighlightNote.size() <= 240 &&
+        isValidHexColor(data.accentColor) &&
+        isValidHexColor(data.clockBgColor) &&
+        isValidOptionalImage(data.clockBgImage) &&
+        isValidOptionalImage(data.finalCardImage) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    // Write-only atomic passcode verification token (never readable by clients)
+    match /publishTokens/{tokenId} {
+      allow get: if false;
+      allow list: if false;
+      allow create: if isValidId(tokenId) &&
+        tokenId == 'celebration' &&
+        isValidPublishTokenWrite(incoming());
+      allow update: if isValidId(tokenId) &&
+        tokenId == 'celebration' &&
+        isValidPublishTokenWrite(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['passcode', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Public singleton configuration for universal countdown & celebration content
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'celebration';
+      allow list: if false;
+      allow create: if isValidId(settingId) &&
+        settingId == 'celebration' &&
+        isValidCelebrationSettings(incoming()) &&
+        hasValidPublishToken();
+      allow update: if isValidId(settingId) &&
+        settingId == 'celebration' &&
+        isValidCelebrationSettings(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'targetIsoIst',
+          'occasionName',
+          'shortBadge',
+          'editionLabel',
+          'introHeadline',
+          'introSubtitle',
+          'cardCoverSubtitle',
+          'cardGreetingTitle',
+          'cardMessage',
+          'cardSignOff',
+          'cardHighlightNote',
+          'accentColor',
+          'clockBgColor',
+          'clockBgImage',
+          'finalCardImage',
+          'updatedAt'
+        ]) &&
+        hasValidPublishToken();
+      allow delete: if false;
+    }
+  }
+}

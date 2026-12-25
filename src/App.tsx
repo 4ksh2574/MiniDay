@@ -1,7 +1,26 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Sparkles } from 'lucide-react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { HugeiconsIcon } from '@hugeicons/react';
+import { ArrowLeft02Icon, SparklesIcon } from '@hugeicons/core-free-icons';
+import { Lock, X } from 'lucide-react';
+import { GlassButton } from '@/components/liquid-glass';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { clockAudio } from './audio/clockAudio';
+import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  CELEBRATION_DOC_PATH,
+  DEFAULT_CELEBRATION_CONFIG,
+  EDITOR_PASSCODE,
+  formatIstDisplay,
+  getContrastTextColor,
+  getSoftAccentHex,
+  hexToRgba,
+  mixHex,
+  normalizeHexColor,
+  sanitizeCelebrationConfig,
+  sanitizeImageSource,
+  type CelebrationConfig,
+} from './config/celebrationConfig';
 import { FlipUnit } from './components/FlipUnit';
 import { StorybookParticles } from './components/StorybookParticles';
 import { BirthdayStartedIntro } from './components/BirthdayStartedIntro';
@@ -9,13 +28,9 @@ import { HeartFillGame } from './components/HeartFillGame';
 import { CakeCandlesGame } from './components/CakeCandlesGame';
 import { BirthdayConfetti } from './components/BirthdayConfetti';
 import { BirthdayCardFullscreen } from './components/BirthdayCardFullscreen';
+import { SecretEditorModal } from './components/SecretEditorModal';
 
-// Exact target: 12:00 AM March 20, 2027 IST (UTC+05:30)
-const TARGET_EPOCH_MS = Date.parse('2027-03-20T00:00:00+05:30');
-// 11:00 PM Mar 19, 2027 IST (Final Hour special mode)
-const FINAL_HOUR_START_MS = TARGET_EPOCH_MS - 60 * 60 * 1000;
-// 1:00 AM Mar 20, 2027 IST (End of 12 AM – 1 AM Grand Celebration window)
-const GRAND_HOUR_END_MS = TARGET_EPOCH_MS + 60 * 60 * 1000;
+const DEFAULT_TARGET_EPOCH_MS = Date.parse(DEFAULT_CELEBRATION_CONFIG.targetIsoIst);
 
 type ExperiencePhase = 'countdown' | 'intro' | 'heart' | 'cake' | 'card';
 
@@ -33,15 +48,8 @@ interface FloatingWish {
   offsetX: number;
 }
 
-const FINAL_HOUR_WHISPERS = [
-  'The final hour before 12:00 AM IST is ticking down ⚡',
-  'Midnight celebration unlocks at 12:00 AM ✨',
-  'Less than an hour until Happy Vaishnavi Day begins 💓',
-  'Send a victory star while the final minutes tick down ★',
-];
-
-function getTimeBreakdown(nowMs: number): TimeBreakdown {
-  const diffMs = Math.max(0, TARGET_EPOCH_MS - nowMs);
+function getTimeBreakdown(nowMs: number, targetEpochMs: number): TimeBreakdown {
+  const diffMs = Math.max(0, targetEpochMs - nowMs);
   const totalSeconds = Math.ceil(diffMs / 1000);
 
   return {
@@ -61,10 +69,72 @@ export default function App() {
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [phase, setPhase] = useState<ExperiencePhase>('countdown');
   const [floatingWishes, setFloatingWishes] = useState<FloatingWish[]>([]);
+  const [secretModalOpen, setSecretModalOpen] = useState(false);
+  const [secretEditorOpen, setSecretEditorOpen] = useState(false);
+  const [secretInput, setSecretInput] = useState('');
+  const [secretError, setSecretError] = useState(false);
+  const [celebrationConfig, setCelebrationConfig] = useState<CelebrationConfig>(
+    DEFAULT_CELEBRATION_CONFIG,
+  );
+  const [previewOverride, setPreviewOverride] = useState<CelebrationConfig | null>(
+    null,
+  );
+  const [unlockedPasscode, setUnlockedPasscode] = useState('');
+  const [clockBgImageBroken, setClockBgImageBroken] = useState(false);
+  const [firestoreError, setFirestoreError] = useState<Error | null>(null);
 
-  const breakdown = useMemo(() => getTimeBreakdown(nowMs), [nowMs]);
-  const isFinalHour = nowMs >= FINAL_HOUR_START_MS && nowMs < TARGET_EPOCH_MS;
-  const isGrandHour = nowMs >= TARGET_EPOCH_MS && nowMs < GRAND_HOUR_END_MS;
+  if (firestoreError) {
+    throw firestoreError;
+  }
+
+  const activeConfig = previewOverride ?? celebrationConfig;
+
+  const accent = normalizeHexColor(activeConfig.accentColor, '#EF4444');
+  const softAccent = getSoftAccentHex(accent);
+  const midAccent = mixHex(accent, '#FFFFFF', 0.25);
+  const contrastOnAccent = getContrastTextColor(accent);
+  const clockBgColor = normalizeHexColor(activeConfig.clockBgColor, '#0B0D13');
+  const safeClockBgImage = useMemo(
+    () => sanitizeImageSource(activeConfig.clockBgImage),
+    [activeConfig.clockBgImage],
+  );
+  const hasClockBgPhoto = Boolean(safeClockBgImage) && !clockBgImageBroken;
+  const isLightClockBg =
+    !hasClockBgPhoto && getContrastTextColor(clockBgColor) === '#0B0D13';
+
+  useEffect(() => {
+    setClockBgImageBroken(false);
+  }, [safeClockBgImage]);
+
+  const targetEpochMs = useMemo(() => {
+    const parsed = Date.parse(activeConfig.targetIsoIst);
+    return Number.isNaN(parsed) ? DEFAULT_TARGET_EPOCH_MS : parsed;
+  }, [activeConfig.targetIsoIst]);
+
+  const finalHourStartMs = targetEpochMs - 60 * 60 * 1000;
+  const grandHourEndMs = targetEpochMs + 60 * 60 * 1000;
+
+  const formattedIst = useMemo(
+    () => formatIstDisplay(activeConfig.targetIsoIst),
+    [activeConfig.targetIsoIst],
+  );
+
+  const finalHourWhispers = useMemo(
+    () => [
+      `The final hour before ${formattedIst.timeLabel} IST is ticking down ⚡`,
+      'Celebration unlocks right when the countdown hits zero ✨',
+      `Less than an hour until ${activeConfig.occasionName} begins 💓`,
+      'Send a victory star while the final minutes tick down ★',
+    ],
+    [activeConfig.occasionName, formattedIst.timeLabel],
+  );
+
+  const breakdown = useMemo(
+    () => getTimeBreakdown(nowMs, targetEpochMs),
+    [nowMs, targetEpochMs],
+  );
+  const isFinalHour = nowMs >= finalHourStartMs && nowMs < targetEpochMs;
+  const isGrandHour = nowMs >= targetEpochMs && nowMs < grandHourEndMs;
   const isFinalTenSeconds =
     isFinalHour && breakdown.totalSeconds > 0 && breakdown.totalSeconds <= 10;
 
@@ -76,12 +146,52 @@ export default function App() {
   const finalHourChimedRef = useRef(false);
   const wishIdRef = useRef(0);
   const wishTimersRef = useRef<Set<number>>(new Set());
+  const secretTapRef = useRef(0);
+  const secretInputRef = useRef<HTMLInputElement | null>(null);
 
   const unlockAudio = useCallback(async (): Promise<boolean> => {
     const running = await clockAudio.unlock();
     setAudioUnlocked(running);
     return running;
   }, []);
+
+  // Real-time universal celebration config listener via Firestore
+  useEffect(() => {
+    const settingsRef = doc(db, CELEBRATION_DOC_PATH);
+    const unsubscribe = onSnapshot(
+      settingsRef,
+      (snapshot) => {
+        if (!snapshot.exists()) {
+          setCelebrationConfig(DEFAULT_CELEBRATION_CONFIG);
+          return;
+        }
+        setCelebrationConfig(sanitizeCelebrationConfig(snapshot.data()));
+        setPreviewOverride(null);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.GET, CELEBRATION_DOC_PATH);
+        } catch (wrapped) {
+          setFirestoreError(
+            wrapped instanceof Error ? wrapped : new Error(String(wrapped)),
+          );
+        }
+      },
+    );
+    return () => unsubscribe();
+  }, []);
+
+  // Reset final-hour chime state and return viewers to countdown if target moves into the future
+  const prevTargetEpochRef = useRef(targetEpochMs);
+  useEffect(() => {
+    finalHourChimedRef.current = false;
+    if (prevTargetEpochRef.current !== targetEpochMs) {
+      prevTargetEpochRef.current = targetEpochMs;
+      if (targetEpochMs > Date.now()) {
+        setPhase('countdown');
+      }
+    }
+  }, [targetEpochMs]);
 
   // Clean up any pending floating wish timers on unmount
   useEffect(() => {
@@ -278,8 +388,88 @@ export default function App() {
   }, []);
 
   const handleBackToCountdown = useCallback(() => {
+    setPreviewOverride(null);
     setPhase('countdown');
   }, []);
+
+  const handleCloseSecretModal = useCallback(() => {
+    setSecretModalOpen(false);
+    setSecretInput('');
+    setSecretError(false);
+  }, []);
+
+  const handleSecretCornerTap = useCallback((e: PointerEvent<HTMLDivElement>) => {
+    if (e.button && e.button !== 0) return;
+    const now = e.timeStamp || performance.now();
+    if (secretTapRef.current > 0 && now - secretTapRef.current <= 420) {
+      secretTapRef.current = 0;
+      setSecretInput('');
+      setSecretError(false);
+      setSecretModalOpen(true);
+      return;
+    }
+    secretTapRef.current = now;
+  }, []);
+
+  const handleSecretSubmit = useCallback(
+    (e: FormEvent<HTMLFormElement>) => {
+      e.preventDefault();
+      const entered = secretInput.trim();
+      if (entered === EDITOR_PASSCODE) {
+        setSecretModalOpen(false);
+        setSecretInput('');
+        setSecretError(false);
+        setUnlockedPasscode(entered);
+        setSecretEditorOpen(true);
+        return;
+      }
+
+      setSecretError(true);
+      setSecretInput('');
+      secretInputRef.current?.focus();
+    },
+    [secretInput],
+  );
+
+  const handleCloseSecretEditor = useCallback(() => {
+    setSecretEditorOpen(false);
+  }, []);
+
+  const handleLaunchPreviewFromEditor = useCallback(
+    async (previewConfig: CelebrationConfig) => {
+      setPreviewOverride(previewConfig);
+      setSecretEditorOpen(false);
+      setPhase('intro');
+      if (soundEnabledRef.current) {
+        const ok = await unlockAudio();
+        if (ok) {
+          if (isGrandHourRef.current) {
+            clockAudio.playGrandMidnightFanfare(0.86);
+          } else {
+            clockAudio.playMidnightFanfare(0.82);
+          }
+        }
+      }
+    },
+    [unlockAudio],
+  );
+
+  useEffect(() => {
+    if (!secretModalOpen) return;
+    const id = window.setTimeout(() => {
+      secretInputRef.current?.focus();
+    }, 30);
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        handleCloseSecretModal();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.clearTimeout(id);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [secretModalOpen, handleCloseSecretModal]);
 
   const soundActive = soundEnabled && audioUnlocked;
   const particleMode = isGrandHour
@@ -289,66 +479,102 @@ export default function App() {
       : 'normal';
 
   const activeWhisper =
-    FINAL_HOUR_WHISPERS[
-      Math.floor(nowMs / 8000) % FINAL_HOUR_WHISPERS.length
+    finalHourWhispers[
+      Math.floor(nowMs / 8000) % finalHourWhispers.length
     ];
 
   return (
-    <main className="relative h-dvh w-screen overflow-hidden bg-[#0B0D13] select-none flex flex-col justify-center">
-      {/* Deep Obsidian Slate Backdrop with Red Atmospheric Accents */}
+    <main
+      className="relative h-dvh w-screen overflow-hidden select-none flex flex-col justify-center transition-colors duration-500"
+      style={{ backgroundColor: clockBgColor }}
+    >
+      {/* Optional Custom Clock Background Image */}
+      {hasClockBgPhoto && (
+        <>
+          <img
+            src={safeClockBgImage}
+            alt=""
+            aria-hidden="true"
+            data-glass-skip=""
+            onError={() => setClockBgImageBroken(true)}
+            className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
+          />
+          <div
+            aria-hidden="true"
+            data-glass-skip=""
+            className="absolute inset-0 bg-black/45 pointer-events-none"
+          />
+        </>
+      )}
+
+      {/* Translucent Atmospheric Gradient Over Custom Clock Background */}
       <div
         aria-hidden="true"
-        className={`absolute inset-0 pointer-events-none transition-opacity duration-700 ${
-          isGrandHour
-            ? 'bg-gradient-to-b from-[#1D0C12] via-[#120C14] to-[#08090E]'
+        data-glass-skip=""
+        className="absolute inset-0 pointer-events-none transition-opacity duration-700"
+        style={{
+          backgroundImage: isGrandHour
+            ? `linear-gradient(to bottom, ${hexToRgba(accent, 0.24)} 0%, rgba(0, 0, 0, 0.2) 55%, rgba(0, 0, 0, 0.45) 100%)`
             : isFinalHour
-              ? 'bg-gradient-to-b from-[#200D14] via-[#130C15] to-[#08090E]'
-              : 'bg-gradient-to-b from-[#160C11] via-[#0F0D14] to-[#07080D]'
-        }`}
+              ? `linear-gradient(to bottom, ${hexToRgba(accent, 0.28)} 0%, rgba(0, 0, 0, 0.22) 55%, rgba(0, 0, 0, 0.45) 100%)`
+              : `linear-gradient(to bottom, ${hexToRgba(accent, 0.14)} 0%, rgba(0, 0, 0, 0.14) 55%, rgba(0, 0, 0, 0.36) 100%)`,
+        }}
       />
 
-      {/* Subtle STEM Blueprint Coordinate Grid */}
+      {/* Subtle Coordinate Grid */}
       <div
         aria-hidden="true"
         className="absolute inset-0 pointer-events-none opacity-65"
         style={{
-          backgroundImage:
-            'linear-gradient(to right, rgba(248, 113, 113, 0.055) 1px, transparent 1px), linear-gradient(to bottom, rgba(248, 113, 113, 0.055) 1px, transparent 1px)',
+          backgroundImage: `linear-gradient(to right, ${hexToRgba(midAccent, 0.065)} 1px, transparent 1px), linear-gradient(to bottom, ${hexToRgba(midAccent, 0.065)} 1px, transparent 1px)`,
           backgroundSize: '48px 48px',
         }}
       />
 
-      {/* Ambient Crimson Red & Warm Gold Glows (zero-blur radial gradients) */}
+      {/* Ambient Accent & Warm Gold Glows (zero-blur radial gradients) */}
       <div
         aria-hidden="true"
         data-glass-skip=""
         className="absolute inset-0 pointer-events-none"
         style={{
           background: [
-            'radial-gradient(ellipse 55% 38% at 50% 0%, rgba(220,38,38,0.22) 0%, transparent 72%)',
-            'radial-gradient(ellipse 42% 32% at 35% 100%, rgba(239,68,68,0.14) 0%, transparent 72%)',
+            `radial-gradient(ellipse 55% 38% at 50% 0%, ${hexToRgba(accent, 0.22)} 0%, transparent 72%)`,
+            `radial-gradient(ellipse 42% 32% at 35% 100%, ${hexToRgba(accent, 0.14)} 0%, transparent 72%)`,
             'radial-gradient(ellipse 35% 28% at 75% 88%, rgba(245,158,11,0.12) 0%, transparent 72%)',
           ].join(', '),
         }}
       />
 
       {/* Floating Starlight Particles (z-10, behind interactive stages) */}
-      <StorybookParticles mode={particleMode} />
+      <StorybookParticles mode={particleMode} accentColor={accent} />
 
       {/* Celebratory Confetti Cannon on Final Card */}
       {phase === 'card' && <BirthdayConfetti />}
 
+      {/* Secret Top-Left Corner Double-Tap Zone */}
+      {!secretModalOpen &&
+        !secretEditorOpen &&
+        !(phase !== 'countdown' && breakdown.totalSeconds > 0) && (
+          <div
+            aria-hidden="true"
+            data-glass-skip=""
+            onPointerDown={handleSecretCornerTap}
+            className="fixed top-0 left-0 z-30 h-28 w-28 bg-transparent touch-manipulation"
+          />
+        )}
+
       {/* Back to Live Countdown (only shown during early pre-midnight vibe check) */}
       {phase !== 'countdown' && breakdown.totalSeconds > 0 && (
         <div className="fixed top-6 left-6 z-30 flex items-center">
-          <button
-            type="button"
+          <GlassButton
+            size="sm"
+            tint={0}
             onClick={handleBackToCountdown}
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-xs font-medium tracking-wide bg-white/[0.06] hover:bg-white/[0.12] text-white/80 hover:text-white border border-white/15 backdrop-blur-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer shadow-[0_6px_20px_-6px_rgba(0,0,0,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF4444]"
+            icon={<HugeiconsIcon icon={ArrowLeft02Icon} />}
+            iconPosition="start"
           >
-            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-            <span>Back to Clock</span>
-          </button>
+            Back to Clock
+          </GlassButton>
         </div>
       )}
 
@@ -358,8 +584,8 @@ export default function App() {
           label=""
           ariaLabel={soundActive ? 'Mute sound' : 'Turn sound on'}
           size="md"
-          theme="dark"
-          color="#EF4444"
+          theme={isLightClockBg ? 'light' : 'dark'}
+          color={accent}
           checked={soundActive}
           onChange={handleSoundSwitchChange}
         />
@@ -368,61 +594,82 @@ export default function App() {
       {/* Stage 1: Clean Full-Screen Split-Flap Countdown */}
       {phase === 'countdown' && (
         <div className="relative z-20 w-full max-w-5xl mx-auto px-4 py-8 flex flex-col items-center text-center gap-6">
-          {/* Subtle Crimson & Gold Glow Behind Clock Tiles */}
+          {/* Subtle Accent & Gold Glow Behind Clock Tiles */}
           <div
             aria-hidden="true"
             className="absolute top-1/2 -translate-y-1/2 left-1/2 -translate-x-1/2 w-[92%] max-w-3xl h-72 pointer-events-none transition-opacity duration-500"
             style={{
               background: isFinalHour
-                ? 'radial-gradient(ellipse 52% 48% at 50% 50%, rgba(251,191,36,0.24) 0%, rgba(220,38,38,0.24) 45%, transparent 75%)'
-                : 'radial-gradient(ellipse 52% 48% at 50% 50%, rgba(220,38,38,0.24) 0%, transparent 75%)',
+                ? `radial-gradient(ellipse 52% 48% at 50% 50%, rgba(251,191,36,0.24) 0%, ${hexToRgba(accent, 0.24)} 45%, transparent 75%)`
+                : `radial-gradient(ellipse 52% 48% at 50% 50%, ${hexToRgba(accent, 0.24)} 0%, transparent 75%)`,
             }}
           />
 
-          {/* Special After-11 PM IST Final Hour Header */}
+          {/* Special Final Hour Header */}
           {isFinalHour && (
             <div className="relative space-y-1 max-w-lg px-2">
               <p className="font-display text-sm sm:text-base font-semibold text-[#FBBF24] drop-shadow-[0_2px_10px_rgba(0,0,0,0.75)]">
                 {breakdown.totalSeconds <= 60
-                  ? 'Final Minute to Midnight ✨'
-                  : 'Final Hour · After 11 PM ⚡'}
+                  ? `Final Minute to ${activeConfig.occasionName} ✨`
+                  : `Final Hour · ${activeConfig.occasionName} ⚡`}
               </p>
-              <p className="text-xs sm:text-sm text-[#FEE2E2]/92 drop-shadow-[0_1px_6px_rgba(0,0,0,0.75)]">
+              <p
+                className="text-xs sm:text-sm drop-shadow-[0_1px_6px_rgba(0,0,0,0.75)]"
+                style={{ color: isLightClockBg ? '#111827' : 'rgba(255,255,255,0.92)' }}
+              >
                 {activeWhisper}
               </p>
             </div>
           )}
 
           <div className="relative flex items-start justify-center gap-2 sm:gap-4 md:gap-6">
-            <FlipUnit value={breakdown.days} label="Days" onPhotoBackdrop />
+            <FlipUnit
+              value={breakdown.days}
+              label="Days"
+              accentColor={accent}
+              onPhotoBackdrop={!isLightClockBg}
+            />
 
             <span
               aria-hidden="true"
-              className={`font-display font-bold text-3xl sm:text-5xl md:text-6xl text-[#FECACA] pt-7 sm:pt-10 md:pt-13 drop-shadow transition-opacity duration-200 ${
+              className={`font-display font-bold text-3xl sm:text-5xl md:text-6xl pt-7 sm:pt-10 md:pt-13 drop-shadow transition-opacity duration-200 ${
                 breakdown.seconds % 2 === 0 ? 'opacity-90' : 'opacity-50'
               }`}
+              style={{ color: softAccent }}
             >
               :
             </span>
 
-            <FlipUnit value={breakdown.hours} label="Hours" onPhotoBackdrop />
+            <FlipUnit
+              value={breakdown.hours}
+              label="Hours"
+              accentColor={accent}
+              onPhotoBackdrop={!isLightClockBg}
+            />
 
             <span
               aria-hidden="true"
-              className={`font-display font-bold text-3xl sm:text-5xl md:text-6xl text-[#FECACA] pt-7 sm:pt-10 md:pt-13 drop-shadow transition-opacity duration-200 ${
+              className={`font-display font-bold text-3xl sm:text-5xl md:text-6xl pt-7 sm:pt-10 md:pt-13 drop-shadow transition-opacity duration-200 ${
                 breakdown.seconds % 2 === 0 ? 'opacity-90' : 'opacity-50'
               }`}
+              style={{ color: softAccent }}
             >
               :
             </span>
 
-            <FlipUnit value={breakdown.minutes} label="Minutes" onPhotoBackdrop />
+            <FlipUnit
+              value={breakdown.minutes}
+              label="Minutes"
+              accentColor={accent}
+              onPhotoBackdrop={!isLightClockBg}
+            />
 
             <span
               aria-hidden="true"
-              className={`font-display font-bold text-3xl sm:text-5xl md:text-6xl text-[#F87171] pt-7 sm:pt-10 md:pt-13 drop-shadow transition-opacity duration-200 ${
+              className={`font-display font-bold text-3xl sm:text-5xl md:text-6xl pt-7 sm:pt-10 md:pt-13 drop-shadow transition-opacity duration-200 ${
                 breakdown.seconds % 2 === 0 ? 'opacity-100' : 'opacity-55'
               }`}
+              style={{ color: midAccent }}
             >
               :
             </span>
@@ -438,7 +685,8 @@ export default function App() {
                 value={breakdown.seconds}
                 label="Seconds"
                 accent
-                onPhotoBackdrop
+                accentColor={accent}
+                onPhotoBackdrop={!isLightClockBg}
               />
             </div>
           </div>
@@ -457,22 +705,24 @@ export default function App() {
                 </span>
               ))}
 
-              <button
-                type="button"
+              <GlassButton
+                size="md"
+                tint={0}
                 onClick={() => void handleSendVictorySpark()}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[#DC2626]/35 hover:bg-[#DC2626]/55 text-[#FEF2F2] border border-[#F87171]/55 backdrop-blur-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FBBF24]"
+                icon={<HugeiconsIcon icon={SparklesIcon} className="text-[#FBBF24]" />}
+                iconPosition="start"
               >
-                <Sparkles className="w-4 h-4 shrink-0 text-[#FBBF24]" />
-                <span>Send Victory Star ★</span>
-              </button>
+                Send Victory Star ★
+              </GlassButton>
             </div>
           )}
         </div>
       )}
 
-      {/* Stage 2: Midnight Intro (with Grand Fireworks during 12 AM - 1 AM IST) */}
+      {/* Stage 2: Celebration Intro */}
       {phase === 'intro' && (
         <BirthdayStartedIntro
+          config={activeConfig}
           isGrandHour={isGrandHour}
           soundEnabled={soundEnabled}
           onUnlockAudio={unlockAudio}
@@ -483,15 +733,17 @@ export default function App() {
       {/* Stage 3: Minigame 1 — Fill the Heart (50 Clicks) */}
       {phase === 'heart' && (
         <HeartFillGame
+          config={activeConfig}
           soundEnabled={soundEnabled}
           onUnlockAudio={unlockAudio}
           onComplete={handleHeartComplete}
         />
       )}
 
-      {/* Stage 4: Minigame 2 — Blow Out the Birthday Candles */}
+      {/* Stage 4: Minigame 2 — Blow Out the Candles */}
       {phase === 'cake' && (
         <CakeCandlesGame
+          config={activeConfig}
           soundEnabled={soundEnabled}
           onUnlockAudio={unlockAudio}
           onComplete={handleCandlesComplete}
@@ -501,6 +753,7 @@ export default function App() {
       {/* Stage 5: Full-Screen Celebration Card */}
       {phase === 'card' && (
         <BirthdayCardFullscreen
+          config={activeConfig}
           isGrandHour={isGrandHour}
           soundEnabled={soundEnabled}
           onUnlockAudio={unlockAudio}
@@ -508,6 +761,92 @@ export default function App() {
           onReplayMinigames={handleReplayMinigames}
         />
       )}
+
+      {/* Secret Passcode Prompt Modal */}
+      {secretModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="secret-passcode-title"
+          onClick={handleCloseSecretModal}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm px-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => void handleSecretSubmit(e)}
+            className="w-full max-w-xs rounded-2xl bg-[#140D12]/95 border border-white/15 p-6 shadow-[0_24px_60px_rgba(0,0,0,0.75)] flex flex-col gap-4 text-center"
+          >
+            <div className="flex items-center justify-between">
+              <div
+                className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider uppercase"
+                style={{ color: softAccent }}
+              >
+                <Lock className="w-3.5 h-3.5" style={{ color: accent }} />
+                <span id="secret-passcode-title">Secret Access</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleCloseSecretModal}
+                aria-label="Close"
+                className="p-1 rounded-lg text-white/55 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="secret-code-input" className="sr-only">
+                Enter password
+              </label>
+              <input
+                ref={secretInputRef}
+                id="secret-code-input"
+                type="password"
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={8}
+                placeholder="Enter password"
+                value={secretInput}
+                onChange={(e) => {
+                  setSecretInput(e.target.value);
+                  if (secretError) setSecretError(false);
+                }}
+                className={`w-full h-11 px-4 rounded-xl bg-white/[0.06] border text-center font-mono-tabular text-base tracking-[0.35em] text-white placeholder:tracking-normal placeholder:text-sm placeholder:text-white/35 focus:outline-none focus:ring-2 transition-colors ${
+                  secretError
+                    ? 'border-[#EF4444] focus:ring-[#EF4444]/40'
+                    : 'border-white/15 focus:border-white/45 focus:ring-white/20'
+                }`}
+              />
+              {secretError && (
+                <p className="text-xs font-medium text-[#FCA5A5]">
+                  Incorrect password. Try again.
+                </p>
+              )}
+            </div>
+
+            <GlassButton
+              type="submit"
+              size="md"
+              material="tinted"
+              className="w-full"
+              style={{ backgroundColor: accent, color: contrastOnAccent }}
+            >
+              Unlock
+            </GlassButton>
+          </form>
+        </div>
+      )}
+
+      {/* Secret Universal Celebration Studio Modal (unlocked via passcode 2574) */}
+      <SecretEditorModal
+        open={secretEditorOpen}
+        config={activeConfig}
+        unlockedPasscode={unlockedPasscode}
+        onClose={handleCloseSecretEditor}
+        onLaunchPreview={(previewConfig) =>
+          void handleLaunchPreviewFromEditor(previewConfig)
+        }
+      />
     </main>
   );
 }

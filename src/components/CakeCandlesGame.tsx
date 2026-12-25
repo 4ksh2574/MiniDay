@@ -1,21 +1,41 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Wind } from 'lucide-react';
+import { HugeiconsIcon } from '@hugeicons/react';
+import { Mic01Icon, MicOff01Icon, WindPowerIcon } from '@hugeicons/core-free-icons';
+import { GlassButton } from '@/components/liquid-glass';
 import { clockAudio } from '../audio/clockAudio';
+import {
+  getContrastTextColor,
+  getSoftAccentHex,
+  mixHex,
+  normalizeHexColor,
+  type CelebrationConfig,
+} from '../config/celebrationConfig';
 
 interface CakeCandlesGameProps {
+  config: CelebrationConfig;
   soundEnabled: boolean;
   onUnlockAudio: () => Promise<boolean>;
   onComplete: () => void;
 }
 
 const CANDLE_X_POSITIONS = [74, 107, 140, 173, 206];
-const CANDLE_COLORS = ['#EF4444', '#FBBF24', '#FB7185', '#34D399', '#FCA5A5'];
 
 export function CakeCandlesGame({
+  config,
   soundEnabled,
   onUnlockAudio,
   onComplete,
 }: CakeCandlesGameProps) {
+  const accent = normalizeHexColor(config.accentColor, '#EF4444');
+  const softAccent = getSoftAccentHex(accent);
+  const contrastOnAccent = getContrastTextColor(accent);
+  const candleColors = [
+    accent,
+    '#FBBF24',
+    mixHex(accent, '#FB7185', 0.55),
+    '#34D399',
+    softAccent,
+  ];
   const [litCandles, setLitCandles] = useState<boolean[]>([
     true,
     true,
@@ -163,18 +183,21 @@ export function CakeCandlesGame({
       {/* Box-free open cake stage so no box appears around the candles */}
       <div className="flex flex-col items-center gap-5">
         <div className="space-y-1.5">
-          <p className="font-display text-xs sm:text-sm font-medium tracking-wide text-[#FECACA] drop-shadow">
-            Birthday Celebration · Step 2 of 2
+          <p
+            className="font-display text-xs sm:text-sm font-medium tracking-wide drop-shadow"
+            style={{ color: softAccent }}
+          >
+            {config.occasionName} · Step 2 of 2
           </p>
           <h1
             className="font-display font-bold text-white text-balance leading-tight drop-shadow-[0_3px_14px_rgba(0,0,0,0.65)]"
             style={{ fontSize: 'clamp(1.9rem, 4.4vw, 2.75rem)' }}
           >
-            Make a Wish & Blow the Candles
+            Make a Wish &amp; Blow the Candles
           </h1>
-          <p className="text-sm sm:text-base text-[#FEE2E2]/90 drop-shadow">
+          <p className="text-sm sm:text-base text-white/90 drop-shadow">
             {litCount === 0
-              ? 'All wishes locked in — opening your Birthday Card!'
+              ? 'All wishes locked in — opening your Keepsake Card!'
               : 'Tap each glowing flame to blow it out (or blow into your mic)'}
           </p>
         </div>
@@ -268,7 +291,7 @@ export function CakeCandlesGame({
             {/* 5 Interactive Candles — zero focus box on click */}
             {CANDLE_X_POSITIONS.map((cx, i) => {
               const isLit = litCandles[i];
-              const color = CANDLE_COLORS[i];
+              const color = candleColors[i];
 
               return (
                 <g
@@ -359,44 +382,44 @@ export function CakeCandlesGame({
 
         {/* Status & Controls */}
         <div className="flex flex-col items-center gap-3 w-full">
-          <p className="font-mono-tabular text-xs font-medium text-[#FECACA] drop-shadow">
+          <p
+            className="font-mono-tabular text-xs font-medium drop-shadow"
+            style={{ color: softAccent }}
+          >
             Candles blown out: {blownCount} / {litCandles.length}
           </p>
 
-          <div className="flex flex-wrap items-center justify-center gap-2.5">
+          <div className="flex flex-wrap items-center justify-center gap-3">
             {litCount > 0 && (
-              <button
-                type="button"
+              <GlassButton
+                size="lg"
+                material="tinted"
+                style={{ backgroundColor: accent, color: contrastOnAccent }}
                 onClick={() => void extinguishNextOrSpecific()}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-[#EF4444] hover:bg-[#DC2626] text-white shadow-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF4444]"
+                icon={<HugeiconsIcon icon={WindPowerIcon} />}
+                iconPosition="start"
               >
-                <Wind className="w-4 h-4 shrink-0" />
-                <span>Blow Candle</span>
-              </button>
+                Blow Candle
+              </GlassButton>
             )}
 
             {litCount > 0 && (
-              <button
-                type="button"
+              <GlassButton
+                size="lg"
+                material={micActive ? 'tinted' : 'clear'}
+                tint={micActive ? undefined : 0}
                 onClick={handleToggleMic}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border backdrop-blur-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF4444] ${
-                  micActive
-                    ? 'bg-[#FBBF24]/25 border-[#FBBF24] text-[#FBBF24]'
-                    : 'bg-[#180E12]/75 hover:bg-[#180E12]/92 border-white/25 text-[#FEF2F2]'
-                }`}
+                className={micActive ? 'bg-amber-400 text-neutral-950' : 'text-white'}
+                icon={<HugeiconsIcon icon={micActive ? Mic01Icon : MicOff01Icon} />}
+                iconPosition="start"
               >
-                {micActive ? (
-                  <Mic className="w-4 h-4 shrink-0" />
-                ) : (
-                  <MicOff className="w-4 h-4 shrink-0" />
-                )}
-                <span>{micActive ? 'Listening… Blow!' : 'Use Mic to Blow'}</span>
-              </button>
+                {micActive ? 'Listening… Blow!' : 'Use Mic to Blow'}
+              </GlassButton>
             )}
           </div>
 
           {micError && (
-            <p className="text-xs text-[#FECACA]/95 drop-shadow max-w-xs">
+            <p className="text-xs drop-shadow max-w-xs" style={{ color: softAccent }}>
               {micError}
             </p>
           )}

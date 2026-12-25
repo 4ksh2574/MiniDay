@@ -1,4 +1,10 @@
 import { memo, useEffect, useRef } from 'react';
+import {
+  getSoftAccentHex,
+  hexToRgb,
+  mixHex,
+  normalizeHexColor,
+} from '../config/celebrationConfig';
 
 interface Particle {
   x: number;
@@ -18,20 +24,19 @@ interface Particle {
   rotationSpeed: number;
 }
 
-const PALETTE = [
-  '248, 113, 113', // crimson red highlight
-  '251, 191, 36',  // victory gold
-  '251, 113, 133', // warm rose coral
-  '254, 202, 202', // soft red glow
-  '248, 250, 252', // crisp chalk white
-];
+const toRgbCsv = (hex: string) => {
+  const { r, g, b } = hexToRgb(hex);
+  return `${r}, ${g}, ${b}`;
+};
 
 interface StorybookParticlesProps {
   mode?: 'normal' | 'final-hour' | 'grand-hour';
+  accentColor?: string;
 }
 
 export const StorybookParticles = memo(function StorybookParticles({
   mode = 'normal',
+  accentColor = '#EF4444',
 }: StorybookParticlesProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -40,6 +45,17 @@ export const StorybookParticles = memo(function StorybookParticles({
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+
+    const cleanAccent = normalizeHexColor(accentColor, '#EF4444');
+    const softAccent = getSoftAccentHex(cleanAccent);
+    const warmAccent = mixHex(cleanAccent, '#F472B6', 0.35);
+    const palette = [
+      toRgbCsv(mixHex(cleanAccent, '#FFFFFF', 0.25)),
+      '251, 191, 36',
+      toRgbCsv(warmAccent),
+      toRgbCsv(softAccent),
+      '248, 250, 252',
+    ];
 
     const reducedMotion = window.matchMedia(
       '(prefers-reduced-motion: reduce)'
@@ -85,7 +101,7 @@ export const StorybookParticles = memo(function StorybookParticles({
       twinklePhase: Math.random() * Math.PI * 2,
       twinkleSpeed: 0.015 + Math.random() * 0.025,
       baseAlpha: Math.min(0.85, 0.24 + Math.random() * 0.42 + alphaBoost),
-      color: PALETTE[i % PALETTE.length],
+      color: palette[i % palette.length],
       isStar: mode === 'normal' ? i % 4 === 0 : i % 3 === 0,
       rotation: Math.random() * Math.PI,
       rotationSpeed: (Math.random() - 0.5) * 0.012,
@@ -94,7 +110,7 @@ export const StorybookParticles = memo(function StorybookParticles({
     // Pre-render one soft radial sprite per palette color to avoid per-frame gradient allocations
     const spriteSize = 32;
     const halfSprite = spriteSize / 2;
-    const glowSprites = PALETTE.map((color) => {
+    const glowSprites = palette.map((color) => {
       const off = document.createElement('canvas');
       off.width = spriteSize;
       off.height = spriteSize;

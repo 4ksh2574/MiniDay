@@ -1,6 +1,13 @@
-import { PointerEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { clockAudio } from '../audio/clockAudio';
+import {
+  getSoftAccentHex,
+  hexToRgba,
+  mixHex,
+  normalizeHexColor,
+  type CelebrationConfig,
+} from '../config/celebrationConfig';
 import {
   HOVER_X,
   HOVER_Y,
@@ -15,6 +22,7 @@ import { useGlassCanvas } from './liquid-glass/controls/glass/useGlassCanvas';
 import { useElementSize } from './liquid-glass/controls/shared';
 
 interface HeartFillGameProps {
+  config: CelebrationConfig;
   soundEnabled: boolean;
   onUnlockAudio: () => Promise<boolean>;
   onComplete: () => void;
@@ -69,6 +77,7 @@ function createInitialBubbles(): Bubble[] {
 }
 
 export function HeartFillGame({
+  config,
   soundEnabled,
   onUnlockAudio,
   onComplete,
@@ -80,6 +89,28 @@ export function HeartFillGame({
   const [fontsReady, setFontsReady] = useState(false);
 
   const [boxRef, boxSize] = useElementSize<HTMLButtonElement>();
+
+  const palette = useMemo(() => {
+    const accent = normalizeHexColor(config.accentColor, '#EF4444');
+    const soft = getSoftAccentHex(accent);
+    return {
+      accent,
+      soft,
+      lightStop: mixHex(accent, '#FFFFFF', 0.65),
+      midStop: mixHex(accent, '#FFFFFF', 0.18),
+      deepStop: mixHex(accent, '#08090E', 0.44),
+      backWave: hexToRgba(mixHex(accent, '#08090E', 0.3), 0.7),
+      orbCenter: mixHex(accent, '#08090E', 0.68),
+      orbMid: mixHex(accent, '#08090E', 0.8),
+      orbEdge: mixHex(accent, '#08090E', 0.9),
+      chamberBg: hexToRgba(mixHex(accent, '#08090E', 0.82), 0.56),
+      rimColor: mixHex(accent, '#FFFFFF', 0.62),
+      frostCenter: mixHex(accent, '#08090E', 0.74),
+      frostEdge: mixHex(accent, '#08090E', 0.86),
+    };
+  }, [config.accentColor]);
+  const paletteRef = useRef(palette);
+  paletteRef.current = palette;
 
   const popIdRef = useRef(0);
   const completeTimerRef = useRef<number | null>(null);
@@ -169,6 +200,7 @@ export function HeartFillGame({
     },
     draw(bg): LensState {
       const s = sim.current;
+      const p = paletteRef.current;
       const sizePx = measuredSize;
       const cx = (MARGIN + DESIGN_SIZE / 2) * unit;
       const cy = (MARGIN + DESIGN_SIZE / 2) * unit;
@@ -189,16 +221,16 @@ export function HeartFillGame({
         cy,
         orbRadiusPx,
       );
-      orbBg.addColorStop(0, `rgba(74, 20, 42, ${0.42 + fillRatio * 0.28})`);
-      orbBg.addColorStop(0.68, `rgba(34, 12, 26, ${0.58 + fillRatio * 0.22})`);
-      orbBg.addColorStop(1, 'rgba(18, 9, 18, 0.78)');
+      orbBg.addColorStop(0, hexToRgba(p.orbCenter, 0.42 + fillRatio * 0.28));
+      orbBg.addColorStop(0.68, hexToRgba(p.orbMid, 0.58 + fillRatio * 0.22));
+      orbBg.addColorStop(1, hexToRgba(p.orbEdge, 0.78));
       bg.fillStyle = orbBg;
       bg.fillRect(cx - orbRadiusPx, cy - orbRadiusPx, orbRadiusPx * 2, orbRadiusPx * 2);
 
-      // Subtle inner rose rim tint that refracts chromatically at the curved orb edge
+      // Subtle inner rim tint that refracts chromatically at the curved orb edge
       bg.beginPath();
       bg.arc(cx, cy, orbRadiusPx - 2 * unit, 0, Math.PI * 2);
-      bg.strokeStyle = `rgba(255, 160, 190, ${0.26 + fillRatio * 0.28})`;
+      bg.strokeStyle = hexToRgba(p.rimColor, 0.26 + fillRatio * 0.28);
       bg.lineWidth = 3 * unit;
       bg.stroke();
 
@@ -214,7 +246,7 @@ export function HeartFillGame({
         bg.scale(heartScale, heartScale);
 
         // Dark translucent heart chamber
-        bg.fillStyle = 'rgba(28, 12, 24, 0.56)';
+        bg.fillStyle = p.chamberBg;
         bg.fill(heart);
 
         // Clip liquid waves & bubbles inside the heart silhouette
@@ -239,10 +271,10 @@ export function HeartFillGame({
           }
           bg.lineTo(210, 210);
           bg.closePath();
-          bg.fillStyle = 'rgba(190, 24, 72, 0.68)';
+          bg.fillStyle = p.backWave;
           bg.fill();
 
-          // Front vibrant crimson-rose liquid body
+          // Front vibrant liquid body
           bg.beginPath();
           bg.moveTo(-10, 210);
           for (let x = 0; x <= 210; x += 5) {
@@ -258,10 +290,10 @@ export function HeartFillGame({
           bg.closePath();
 
           const liqGrad = bg.createLinearGradient(0, baseWaveY - 12, 0, 180);
-          liqGrad.addColorStop(0, '#FFB3C6');
-          liqGrad.addColorStop(0.28, '#F43F6E');
-          liqGrad.addColorStop(0.75, '#E11D48');
-          liqGrad.addColorStop(1, '#9F1239');
+          liqGrad.addColorStop(0, p.lightStop);
+          liqGrad.addColorStop(0.28, p.midStop);
+          liqGrad.addColorStop(0.75, p.accent);
+          liqGrad.addColorStop(1, p.deepStop);
           bg.fillStyle = liqGrad;
           bg.fill();
 
@@ -277,7 +309,7 @@ export function HeartFillGame({
             if (x === 0) bg.moveTo(x, y);
             else bg.lineTo(x, y);
           }
-          bg.strokeStyle = 'rgba(255, 236, 244, 0.82)';
+          bg.strokeStyle = 'rgba(255, 245, 250, 0.82)';
           bg.lineWidth = 2.4;
           bg.stroke();
 
@@ -288,7 +320,7 @@ export function HeartFillGame({
             if (by > baseWaveY + 4 && by < 176) {
               bg.beginPath();
               bg.arc(bx, by, bbl.r, 0, Math.PI * 2);
-              bg.fillStyle = 'rgba(255, 240, 246, 0.36)';
+              bg.fillStyle = 'rgba(255, 245, 250, 0.36)';
               bg.fill();
             }
           }
@@ -297,7 +329,7 @@ export function HeartFillGame({
         bg.restore();
 
         // Frosted-crystal rim around the heart silhouette
-        bg.strokeStyle = '#FFD6E4';
+        bg.strokeStyle = mixHex(p.accent, '#FFFFFF', 0.72);
         bg.lineWidth = 4.6;
         bg.lineJoin = 'round';
         bg.stroke(heart);
@@ -316,7 +348,7 @@ export function HeartFillGame({
       bg.font = `700 ${32 * unit}px Fredoka, "Plus Jakarta Sans", system-ui, sans-serif`;
       bg.textAlign = 'center';
       bg.textBaseline = 'middle';
-      bg.fillStyle = 'rgba(42, 8, 20, 0.7)';
+      bg.fillStyle = 'rgba(10, 8, 16, 0.72)';
       bg.fillText(`${s.clicks} / ${TARGET_CLICKS}`, cx, cy + 2.5 * unit);
       bg.fillStyle = '#FFFFFF';
       bg.fillText(`${s.clicks} / ${TARGET_CLICKS}`, cx, cy);
@@ -359,15 +391,15 @@ export function HeartFillGame({
         stretchX,
         stretchY,
         shiftX: 0,
-        frostCenter: '#3d1022',
-        frostEdge: '#1d0914',
+        frostCenter: p.frostCenter,
+        frostEdge: p.frostEdge,
       };
     },
   });
 
   useEffect(() => {
     invalidate();
-  }, [clicks, completed, fontsReady, measuredSize, invalidate]);
+  }, [clicks, completed, fontsReady, measuredSize, config.accentColor, invalidate]);
 
   const registerTap = useCallback(
     async (clientX?: number, clientY?: number, rect?: DOMRect) => {
@@ -448,7 +480,7 @@ export function HeartFillGame({
   const progress = clicks / TARGET_CLICKS;
 
   const statusText = completed
-    ? 'Heart Filled! ★ Overflowing with birthday cheer!'
+    ? `Heart Filled! ★ Overflowing with ${config.occasionName} cheer!`
     : clicks === 0
       ? 'Tap rapidly on the liquid heart 50 times to fill it up'
       : clicks < 18
@@ -464,16 +496,19 @@ export function HeartFillGame({
     >
       <div className="flex flex-col items-center gap-6">
         <div className="space-y-1.5">
-          <p className="font-display text-xs sm:text-sm font-medium tracking-wide text-[#FECACA] drop-shadow">
-            Birthday Celebration · Step 1 of 2
+          <p
+            className="font-display text-xs sm:text-sm font-medium tracking-wide drop-shadow"
+            style={{ color: palette.soft }}
+          >
+            {config.occasionName} · Step 1 of 2
           </p>
           <h1
             className="font-display font-bold text-white text-balance leading-tight drop-shadow-[0_3px_14px_rgba(0,0,0,0.65)]"
             style={{ fontSize: 'clamp(1.9rem, 4.4vw, 2.8rem)' }}
           >
-            Fill the Birthday Heart
+            Fill the Heart
           </h1>
-          <p className="text-sm sm:text-base text-[#FEE2E2]/90 drop-shadow">
+          <p className="text-sm sm:text-base text-white/90 drop-shadow">
             {statusText}
           </p>
         </div>
@@ -485,8 +520,7 @@ export function HeartFillGame({
             aria-hidden="true"
             className="absolute w-80 h-80 rounded-full pointer-events-none transition-all duration-200"
             style={{
-              background:
-                'radial-gradient(circle, rgba(255,123,156,0.58) 0%, rgba(255,123,156,0.18) 45%, transparent 72%)',
+              background: `radial-gradient(circle, ${hexToRgba(palette.midStop, 0.58)} 0%, ${hexToRgba(palette.accent, 0.18)} 45%, transparent 72%)`,
               opacity: 0.25 + progress * 0.5,
               transform: `scale(${0.85 + progress * 0.35})`,
             }}
@@ -497,7 +531,8 @@ export function HeartFillGame({
             <span
               key={r.id}
               aria-hidden="true"
-              className="animate-ripple-out absolute w-56 h-56 sm:w-64 sm:h-64 rounded-full border-2 border-[#FFB6C8]/65 pointer-events-none"
+              className="animate-ripple-out absolute w-56 h-56 sm:w-64 sm:h-64 rounded-full border-2 pointer-events-none"
+              style={{ borderColor: hexToRgba(palette.soft, 0.65) }}
             />
           ))}
 
@@ -529,12 +564,13 @@ export function HeartFillGame({
               }
             }}
             aria-label={`Tap heart to fill (${clicks} of ${TARGET_CLICKS})`}
-            className="relative w-60 h-60 sm:w-68 sm:h-68 flex items-center justify-center cursor-pointer select-none touch-manipulation outline-none [-webkit-tap-highlight-color:transparent] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF9BB0] rounded-full"
+            className="relative w-60 h-60 sm:w-68 sm:h-68 flex items-center justify-center cursor-pointer select-none touch-manipulation outline-none [-webkit-tap-highlight-color:transparent] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white rounded-full"
           >
             {/* Fallback glass layer beneath WebGL2 canvas */}
             <div
               aria-hidden="true"
-              className="absolute inset-2 z-0 rounded-full bg-[#240C1C]/80 border border-white/15 flex flex-col items-center justify-center pointer-events-none"
+              className="absolute inset-2 z-0 rounded-full border border-white/15 flex flex-col items-center justify-center pointer-events-none"
+              style={{ backgroundColor: hexToRgba(palette.orbMid, 0.8) }}
             >
               <span className="font-display font-bold text-3xl sm:text-4xl text-white tabular-nums">
                 {clicks} / {TARGET_CLICKS}
@@ -563,10 +599,12 @@ export function HeartFillGame({
               <span
                 key={p.id}
                 aria-hidden="true"
-                className={`animate-heart-pop absolute z-20 pointer-events-none font-display font-bold text-sm drop-shadow ${
-                  p.isPurple ? 'text-[#FECACA]' : 'text-[#FDE68A]'
-                }`}
-                style={{ left: `${p.x}px`, top: `${p.y}px` }}
+                className="animate-heart-pop absolute z-20 pointer-events-none font-display font-bold text-sm drop-shadow"
+                style={{
+                  left: `${p.x}px`,
+                  top: `${p.y}px`,
+                  color: p.isPurple ? palette.soft : '#FDE68A',
+                }}
               >
                 {p.isPurple ? '+1 ★' : '+1 ♥'}
               </span>
@@ -578,8 +616,11 @@ export function HeartFillGame({
         <div className="w-full max-w-xs">
           <div className="w-full h-2.5 rounded-full bg-white/20 overflow-hidden border border-white/20">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#EF4444] to-[#FBBF24] transition-[width] duration-150 ease-out"
-              style={{ width: `${progress * 100}%` }}
+              className="h-full rounded-full transition-[width] duration-150 ease-out"
+              style={{
+                width: `${progress * 100}%`,
+                backgroundImage: `linear-gradient(to right, ${palette.accent}, #FBBF24)`,
+              }}
             />
           </div>
         </div>

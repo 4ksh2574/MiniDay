@@ -1,0 +1,160 @@
+{
+  "entities": {
+    "CelebrationSettings": {
+      "title": "CelebrationSettings",
+      "description": "Universal countdown target time (IST), occasion title, and post-countdown celebration content.",
+      "type": "object",
+      "properties": {
+        "targetIsoIst": {
+          "type": "string",
+          "description": "Target date and time in IST ISO-8601 format (YYYY-MM-DDTHH:mm:ss+05:30).",
+          "minLength": 25,
+          "maxLength": 25,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\+05:30$"
+        },
+        "occasionName": {
+          "type": "string",
+          "description": "Display name of the occasion (e.g., Vaishnavi Day).",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "shortBadge": {
+          "type": "string",
+          "description": "Short crest badge text (e.g., MAR 20).",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "editionLabel": {
+          "type": "string",
+          "description": "Subtitle shown above the occasion headline on the cover.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "introHeadline": {
+          "type": "string",
+          "description": "Main headline displayed after the countdown reaches zero.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "introSubtitle": {
+          "type": "string",
+          "description": "Prompt text above the activation button on the midnight intro screen.",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "cardCoverSubtitle": {
+          "type": "string",
+          "description": "Short summary shown on the front cover of the keepsake card.",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "cardGreetingTitle": {
+          "type": "string",
+          "description": "Salutation line inside the opened keepsake card.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "cardMessage": {
+          "type": "string",
+          "description": "Main multi-paragraph message inside the keepsake card.",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "cardSignOff": {
+          "type": "string",
+          "description": "Closing sign-off line at the bottom of the keepsake card.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "cardHighlightNote": {
+          "type": "string",
+          "description": "Special wish/blessing shown on the occasion pillar tab.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "accentColor": {
+          "type": "string",
+          "description": "Primary hex accent color (#RRGGBB) applied across the countdown, minigames, and celebration card.",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "clockBgColor": {
+          "type": "string",
+          "description": "Base background hex color (#RRGGBB) for the countdown stage.",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "clockBgImage": {
+          "type": "string",
+          "description": "Optional image URL or compressed data URL displayed behind the countdown clock.",
+          "minLength": 0,
+          "maxLength": 200000
+        },
+        "finalCardImage": {
+          "type": "string",
+          "description": "Optional photo URL or compressed data URL showcased in the final keepsake celebration card.",
+          "minLength": 0,
+          "maxLength": 200000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings were last updated."
+        }
+      },
+      "required": [
+        "targetIsoIst",
+        "occasionName",
+        "shortBadge",
+        "editionLabel",
+        "introHeadline",
+        "introSubtitle",
+        "cardCoverSubtitle",
+        "cardGreetingTitle",
+        "cardMessage",
+        "cardSignOff",
+        "cardHighlightNote",
+        "accentColor",
+        "clockBgColor",
+        "clockBgImage",
+        "finalCardImage",
+        "updatedAt"
+      ]
+    },
+    "PublishToken": {
+      "title": "PublishToken",
+      "description": "Write-only atomic passcode verification token verified inside Firestore rules alongside settings/celebration.",
+      "type": "object",
+      "properties": {
+        "passcode": {
+          "type": "string",
+          "description": "Editor passcode verified server-side by security rules.",
+          "minLength": 4,
+          "maxLength": 16
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp matching the paired settings write."
+        }
+      },
+      "required": ["passcode", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/CelebrationSettings"
+      },
+      "description": "Singleton celebration configuration document at /settings/celebration."
+    },
+    "/publishTokens/{tokenId}": {
+      "schema": {
+        "$ref": "#/entities/PublishToken"
+      },
+      "description": "Write-only atomic passcode token at /publishTokens/celebration."
+    }
+  }
+}

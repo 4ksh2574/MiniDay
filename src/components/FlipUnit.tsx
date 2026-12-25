@@ -1,4 +1,10 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  getSoftAccentHex,
+  hexToRgba,
+  mixHex,
+  normalizeHexColor,
+} from '../config/celebrationConfig';
 import { roundRect } from './liquid-glass/controls/glass/draw';
 import {
   HOVER_X,
@@ -17,7 +23,39 @@ interface FlipUnitProps {
   value: number;
   label: string;
   accent?: boolean;
+  accentColor?: string;
   onPhotoBackdrop?: boolean;
+}
+
+interface FlipPalette {
+  accentHex: string;
+  softHex: string;
+  midHex: string;
+  chamTop: string;
+  chamMid: string;
+  chamBot: string;
+  chamberBase: string;
+  frostCenter: string;
+  frostEdge: string;
+  fallbackBg: string;
+}
+
+function buildFlipPalette(accentColor: string): FlipPalette {
+  const accentHex = normalizeHexColor(accentColor, '#EF4444');
+  const softHex = getSoftAccentHex(accentHex);
+  const midHex = mixHex(accentHex, '#FFFFFF', 0.25);
+  return {
+    accentHex,
+    softHex,
+    midHex,
+    chamTop: hexToRgba(mixHex(accentHex, '#08090E', 0.64), 0.92),
+    chamMid: hexToRgba(mixHex(accentHex, '#08090E', 0.74), 0.94),
+    chamBot: hexToRgba(mixHex(accentHex, '#08090E', 0.84), 0.96),
+    chamberBase: hexToRgba(mixHex(accentHex, '#08090E', 0.84), 0.82),
+    frostCenter: mixHex(accentHex, '#08090E', 0.72),
+    frostEdge: mixHex(accentHex, '#08090E', 0.82),
+    fallbackBg: hexToRgba(mixHex(accentHex, '#08090E', 0.78), 0.88),
+  };
 }
 
 const DESIGN_H = 192;
@@ -39,6 +77,7 @@ function drawDigitHalf(
   fontSize: number,
   accent: boolean,
   shadeAlpha: number,
+  palette: FlipPalette,
 ) {
   ctx.save();
   if (half === 'top') {
@@ -57,9 +96,9 @@ function drawDigitHalf(
   // Subtle internal glass plate gradient per half
   const halfGrad = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
   if (accent) {
-    halfGrad.addColorStop(0, 'rgba(92, 18, 28, 0.92)');
-    halfGrad.addColorStop(0.5, 'rgba(64, 13, 21, 0.94)');
-    halfGrad.addColorStop(1, 'rgba(38, 8, 14, 0.96)');
+    halfGrad.addColorStop(0, palette.chamTop);
+    halfGrad.addColorStop(0.5, palette.chamMid);
+    halfGrad.addColorStop(1, palette.chamBot);
   } else {
     halfGrad.addColorStop(0, 'rgba(34, 36, 52, 0.9)');
     halfGrad.addColorStop(0.5, 'rgba(22, 24, 36, 0.94)');
@@ -68,10 +107,13 @@ function drawDigitHalf(
   ctx.fillStyle = halfGrad;
   ctx.fillRect(-w / 2, half === 'top' ? -h / 2 : 0, w, h / 2);
 
-  // Subtle crimson ambient glow inside the glass chamber
+  // Subtle accent ambient glow inside the glass chamber
   const glow = ctx.createRadialGradient(0, 0, w * 0.05, 0, 0, w * 0.72);
-  glow.addColorStop(0, accent ? 'rgba(239, 68, 68, 0.32)' : 'rgba(239, 68, 68, 0.14)');
-  glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+  glow.addColorStop(
+    0,
+    hexToRgba(palette.accentHex, accent ? 0.32 : 0.14),
+  );
+  glow.addColorStop(1, hexToRgba(palette.accentHex, 0));
   ctx.fillStyle = glow;
   ctx.fillRect(-w / 2, half === 'top' ? -h / 2 : 0, w, h / 2);
 
@@ -86,9 +128,9 @@ function drawDigitHalf(
 
   const digitGrad = ctx.createLinearGradient(0, -fontSize * 0.48, 0, fontSize * 0.48);
   if (accent) {
-    digitGrad.addColorStop(0, '#FFE4E6');
-    digitGrad.addColorStop(0.55, '#FCA5A5');
-    digitGrad.addColorStop(1, '#F87171');
+    digitGrad.addColorStop(0, mixHex(palette.accentHex, '#FFFFFF', 0.84));
+    digitGrad.addColorStop(0.55, palette.softHex);
+    digitGrad.addColorStop(1, palette.midHex);
   } else {
     digitGrad.addColorStop(0, '#FFFFFF');
     digitGrad.addColorStop(0.65, '#F1F5F9');
@@ -109,11 +151,16 @@ export const FlipUnit = memo(function FlipUnit({
   value,
   label,
   accent = false,
+  accentColor = '#EF4444',
   onPhotoBackdrop = false,
 }: FlipUnitProps) {
   const formatted = formatTwoDigits(value);
   const [boxRef, boxSize] = useElementSize<HTMLDivElement>();
   const [fontsReady, setFontsReady] = useState(false);
+
+  const palette = useMemo(() => buildFlipPalette(accentColor), [accentColor]);
+  const paletteRef = useRef(palette);
+  paletteRef.current = palette;
 
   const sim = useRef({
     current: formatted,
@@ -188,6 +235,7 @@ export const FlipUnit = memo(function FlipUnit({
     },
     draw(bg): LensState {
       const s = sim.current;
+      const p = paletteRef.current;
       const w = measuredW;
       const h = measuredH;
       const x = MARGIN.x * unit;
@@ -203,19 +251,19 @@ export const FlipUnit = memo(function FlipUnit({
       bg.clip();
 
       // Base glass chamber fill (slightly translucent so uSurface blends naturally)
-      bg.fillStyle = accent ? 'rgba(38, 9, 16, 0.82)' : 'rgba(15, 17, 27, 0.8)';
+      bg.fillStyle = accent ? p.chamberBase : 'rgba(15, 17, 27, 0.8)';
       bg.fillRect(x, y, w, h);
 
       const t = s.flip;
       if (t >= 1) {
-        drawDigitHalf(bg, s.current, cx, cy, w, h, 'top', 1, fontSize, accent, 0);
-        drawDigitHalf(bg, s.current, cx, cy, w, h, 'bottom', 1, fontSize, accent, 0);
+        drawDigitHalf(bg, s.current, cx, cy, w, h, 'top', 1, fontSize, accent, 0, p);
+        drawDigitHalf(bg, s.current, cx, cy, w, h, 'bottom', 1, fontSize, accent, 0, p);
       } else if (t < 0.5) {
         const foldRatio = Math.cos(t * Math.PI);
         // Static new top revealed underneath
-        drawDigitHalf(bg, s.current, cx, cy, w, h, 'top', 1, fontSize, accent, 0);
+        drawDigitHalf(bg, s.current, cx, cy, w, h, 'top', 1, fontSize, accent, 0, p);
         // Static old bottom waiting
-        drawDigitHalf(bg, s.previous, cx, cy, w, h, 'bottom', 1, fontSize, accent, 0);
+        drawDigitHalf(bg, s.previous, cx, cy, w, h, 'bottom', 1, fontSize, accent, 0, p);
         // Folding old top flap
         drawDigitHalf(
           bg,
@@ -229,13 +277,14 @@ export const FlipUnit = memo(function FlipUnit({
           fontSize,
           accent,
           (1 - foldRatio) * 0.35,
+          p,
         );
       } else {
         const unfoldRatio = Math.cos((1 - t) * Math.PI);
         // Static new top
-        drawDigitHalf(bg, s.current, cx, cy, w, h, 'top', 1, fontSize, accent, 0);
+        drawDigitHalf(bg, s.current, cx, cy, w, h, 'top', 1, fontSize, accent, 0, p);
         // Static old bottom still behind unfolding flap
-        drawDigitHalf(bg, s.previous, cx, cy, w, h, 'bottom', 1, fontSize, accent, 0.25);
+        drawDigitHalf(bg, s.previous, cx, cy, w, h, 'bottom', 1, fontSize, accent, 0.25, p);
         // Unfolding new bottom flap
         drawDigitHalf(
           bg,
@@ -249,6 +298,7 @@ export const FlipUnit = memo(function FlipUnit({
           fontSize,
           accent,
           (1 - unfoldRatio) * 0.28,
+          p,
         );
       }
 
@@ -261,7 +311,9 @@ export const FlipUnit = memo(function FlipUnit({
         h - 4 * unit,
         Math.max(4, radiusPx - 2 * unit),
       );
-      bg.strokeStyle = accent ? 'rgba(248, 113, 113, 0.65)' : 'rgba(255, 255, 255, 0.28)';
+      bg.strokeStyle = accent
+        ? hexToRgba(p.midHex, 0.65)
+        : 'rgba(255, 255, 255, 0.28)';
       bg.lineWidth = 2.6 * unit;
       bg.stroke();
 
@@ -271,15 +323,15 @@ export const FlipUnit = memo(function FlipUnit({
       bg.fillStyle = 'rgba(255, 255, 255, 0.12)';
       bg.fillRect(x, cy + 1.1 * unit, w, 0.9 * unit);
 
-      // Left & right crimson hinge clasps
+      // Left & right accent hinge clasps
       const rivetW = 6.5 * unit;
       const rivetH = 12 * unit;
       const rivetInset = 7 * unit;
       for (const rx of [x + rivetInset, x + w - rivetInset - rivetW]) {
         roundRect(bg, rx, cy - rivetH / 2, rivetW, rivetH, 2.2 * unit);
-        bg.fillStyle = '#DC2626';
+        bg.fillStyle = p.accentHex;
         bg.fill();
-        bg.strokeStyle = '#FCA5A5';
+        bg.strokeStyle = p.softHex;
         bg.lineWidth = 0.9 * unit;
         bg.stroke();
       }
@@ -316,16 +368,16 @@ export const FlipUnit = memo(function FlipUnit({
         stretchX,
         stretchY,
         shiftX: 0,
-        frostCenter: accent ? '#48131d' : '#1b1d29',
-        frostEdge: accent ? '#2c0b12' : '#11121a',
+        frostCenter: accent ? p.frostCenter : '#1b1d29',
+        frostEdge: accent ? p.frostEdge : '#11121a',
       };
     },
   });
 
-  // Trigger a redraw when webfont resolves or box dimensions change
+  // Trigger a redraw when webfont resolves, dimensions change, or accentColor updates
   useEffect(() => {
     invalidate();
-  }, [fontsReady, measuredW, measuredH, formatted, accent, invalidate]);
+  }, [fontsReady, measuredW, measuredH, formatted, accent, accentColor, invalidate]);
 
   return (
     <div className="flex flex-col items-center gap-3 select-none">
@@ -361,16 +413,22 @@ export const FlipUnit = memo(function FlipUnit({
         {/* Seamless glass fallback if WebGL2 isn't mounted yet */}
         <div
           aria-hidden="true"
-          className={`absolute inset-0 z-0 rounded-2xl sm:rounded-3xl flex items-center justify-center border ${
+          className="absolute inset-0 z-0 rounded-2xl sm:rounded-3xl flex items-center justify-center border"
+          style={
             accent
-              ? 'bg-[#360E17]/88 border-[#F87171]/35'
-              : 'bg-[#12141F]/88 border-white/15'
-          }`}
+              ? {
+                  backgroundColor: palette.fallbackBg,
+                  borderColor: hexToRgba(palette.midHex, 0.35),
+                }
+              : {
+                  backgroundColor: 'rgba(18, 20, 31, 0.88)',
+                  borderColor: 'rgba(255, 255, 255, 0.15)',
+                }
+          }
         >
           <span
-            className={`font-display font-bold tabular-nums leading-none tracking-tight text-[44px] sm:text-[66px] md:text-[84px] lg:text-[96px] ${
-              accent ? 'text-[#FCA5A5]' : 'text-white'
-            }`}
+            className="font-display font-bold tabular-nums leading-none tracking-tight text-[44px] sm:text-[66px] md:text-[84px] lg:text-[96px]"
+            style={{ color: accent ? palette.softHex : '#FFFFFF' }}
           >
             {formatted}
           </span>
@@ -391,11 +449,12 @@ export const FlipUnit = memo(function FlipUnit({
 
       {/* Unboxed clean typographic unit label */}
       <span
-        className={`text-xs sm:text-sm font-medium tracking-wide ${
-          onPhotoBackdrop
-            ? 'text-[#FEE2E2] drop-shadow-[0_1px_4px_rgba(0,0,0,0.65)]'
-            : 'text-[#475569] dark:text-[#94A3B8]'
-        }`}
+        className="text-xs sm:text-sm font-medium tracking-wide drop-shadow-[0_1px_4px_rgba(0,0,0,0.65)]"
+        style={{
+          color: onPhotoBackdrop
+            ? mixHex(palette.accentHex, '#FFFFFF', 0.82)
+            : '#94A3B8',
+        }}
       >
         {label}
       </span>

@@ -1,19 +1,28 @@
 import { useCallback, useRef, useState } from 'react';
-import { ArrowUp, Sparkles } from 'lucide-react';
-import { GlassActionButton } from '@/components/liquid-glass';
+import { HugeiconsIcon } from '@hugeicons/react';
+import { SparklesIcon } from '@hugeicons/core-free-icons';
+import { ArrowUp } from 'lucide-react';
+import { GlassActionButton, GlassButton } from '@/components/liquid-glass';
 import { clockAudio } from '../audio/clockAudio';
+import {
+  formatIstDisplay,
+  getDeepAccentHex,
+  getSoftAccentHex,
+  hexToRgba,
+  mixHex,
+  normalizeHexColor,
+  type CelebrationConfig,
+} from '../config/celebrationConfig';
 import { BirthdayConfetti } from './BirthdayConfetti';
 import { GrandFireworks } from './GrandFireworks';
 
 interface BirthdayStartedIntroProps {
+  config: CelebrationConfig;
   isGrandHour: boolean;
   soundEnabled: boolean;
   onUnlockAudio: () => Promise<boolean>;
   onContinue: () => void;
 }
-
-// Radial distortion wave colours: deep crimson -> vivid red -> rose -> champagne gold
-const CELEBRATION_WAVE = ['#991b1b', '#ef4444', '#fb7185', '#fde68a'] as const;
 
 const GRID_COLS = 13;
 const GRID_ROWS = 7;
@@ -27,6 +36,7 @@ const fadeCell = (col: number, row: number) => {
 };
 
 export function BirthdayStartedIntro({
+  config,
   isGrandHour,
   soundEnabled,
   onUnlockAudio,
@@ -35,6 +45,17 @@ export function BirthdayStartedIntro({
   const [volleySignal, setVolleySignal] = useState(0);
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
+  const formattedIst = formatIstDisplay(config.targetIsoIst);
+
+  const accent = normalizeHexColor(config.accentColor, '#EF4444');
+  const softAccent = getSoftAccentHex(accent);
+  const deepAccent = getDeepAccentHex(accent);
+  const celebrationWave: readonly string[] = [
+    mixHex(accent, '#08090E', 0.42),
+    accent,
+    mixHex(accent, '#FB7185', 0.45),
+    '#fde68a',
+  ];
 
   const handleBurstSound = useCallback(() => {
     if (soundEnabledRef.current && clockAudio.isRunning()) {
@@ -66,10 +87,10 @@ export function BirthdayStartedIntro({
 
   return (
     <section
-      aria-label="Midnight Birthday Celebration Started"
+      aria-label={`${config.occasionName} Celebration Started`}
       className="relative z-20 h-dvh w-screen flex flex-col items-center justify-center px-6 text-center overflow-hidden"
     >
-      {/* Grand Midnight Hour (12 AM – 1 AM IST) Fireworks Show */}
+      {/* Grand Celebration Hour Fireworks Show */}
       {isGrandHour && (
         <GrandFireworks
           active
@@ -79,23 +100,29 @@ export function BirthdayStartedIntro({
         />
       )}
 
-      {/* Festive Burst Confetti on 12 AM Transition */}
+      {/* Festive Burst Confetti on Transition */}
       <BirthdayConfetti />
 
-      {/* Expanding Midnight Chime Halo Rings */}
+      {/* Expanding Chime Halo Rings */}
       <div
         aria-hidden="true"
         className="relative flex items-center justify-center mb-5"
       >
-        <span className="animate-ring-expand absolute w-32 h-32 rounded-full border-2 border-[#EF4444]/75" />
+        <span
+          className="animate-ring-expand absolute w-32 h-32 rounded-full border-2"
+          style={{ borderColor: hexToRgba(accent, 0.75) }}
+        />
         <span
           className="animate-ring-expand absolute w-32 h-32 rounded-full border-2 border-[#FBBF24]/65"
           style={{ animationDelay: '0.65s' }}
         />
         {isGrandHour && (
           <span
-            className="animate-ring-expand absolute w-40 h-40 rounded-full border-2 border-[#F87171]/60"
-            style={{ animationDelay: '1.15s' }}
+            className="animate-ring-expand absolute w-40 h-40 rounded-full border-2"
+            style={{
+              animationDelay: '1.15s',
+              borderColor: hexToRgba(softAccent, 0.6),
+            }}
           />
         )}
 
@@ -104,19 +131,24 @@ export function BirthdayStartedIntro({
           ✦
         </span>
         <span
-          className="animate-twinkle absolute -bottom-2 -right-5 text-[#F87171] text-sm"
-          style={{ animationDelay: '0.8s' }}
+          className="animate-twinkle absolute -bottom-2 -right-5 text-sm"
+          style={{ animationDelay: '0.8s', color: softAccent }}
         >
           ✦
         </span>
 
-        {/* Animated Clock Striking Midnight (12:00) */}
+        {/* Animated Clock Striking Target Time */}
         <div
-          className={`relative w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-[#150B0F]/88 backdrop-blur-md border-2 flex items-center justify-center ${
-            isGrandHour
-              ? 'border-[#FBBF24]/85 shadow-[0_0_55px_rgba(251,191,36,0.42),0_0_45px_rgba(239,68,68,0.52)]'
-              : 'border-[#FCA5A5]/75 shadow-[0_0_45px_rgba(239,68,68,0.45)]'
-          }`}
+          className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full backdrop-blur-md border-2 flex items-center justify-center"
+          style={{
+            backgroundColor: hexToRgba(deepAccent, 0.88),
+            borderColor: isGrandHour
+              ? 'rgba(251, 191, 36, 0.85)'
+              : hexToRgba(softAccent, 0.75),
+            boxShadow: isGrandHour
+              ? `0 0 55px rgba(251,191,36,0.42), 0 0 45px ${hexToRgba(accent, 0.52)}`
+              : `0 0 45px ${hexToRgba(accent, 0.45)}`,
+          }}
         >
           <svg viewBox="0 0 100 100" className="w-20 h-20 sm:w-24 sm:h-24">
             {Array.from({ length: 12 }, (_, i) => {
@@ -132,14 +164,14 @@ export function BirthdayStartedIntro({
                   y1={y1}
                   x2={x2}
                   y2={y2}
-                  stroke={i === 0 ? '#FBBF24' : 'rgba(254,202,202,0.65)'}
+                  stroke={i === 0 ? '#FBBF24' : hexToRgba(softAccent, 0.68)}
                   strokeWidth={i === 0 ? '3' : '1.8'}
                   strokeLinecap="round"
                 />
               );
             })}
 
-            {/* Hour hand locked at 12 */}
+            {/* Hour hand */}
             <line
               x1="50"
               y1="50"
@@ -150,14 +182,14 @@ export function BirthdayStartedIntro({
               strokeLinecap="round"
             />
 
-            {/* Minute hand sweeping into 12:00 */}
+            {/* Minute hand */}
             <line
               className="animate-clock-strike"
               x1="50"
               y1="50"
               x2="50"
               y2="16"
-              stroke="#EF4444"
+              stroke={accent}
               strokeWidth="2.8"
               strokeLinecap="round"
             />
@@ -167,23 +199,23 @@ export function BirthdayStartedIntro({
         </div>
       </div>
 
-      {/* Festive Midnight Typography Reveal */}
+      {/* Festive Typography Reveal */}
       <div className="relative z-20 animate-intro-in space-y-2.5 max-w-xl">
-        <p className="font-mono-tabular text-xs sm:text-sm font-semibold tracking-widest text-[#FBBF24] drop-shadow">
+        <p className="font-mono-tabular text-xs sm:text-sm font-semibold tracking-widest text-[#FBBF24] drop-shadow uppercase">
           {isGrandHour
-            ? 'MIDNIGHT GRAND CELEBRATION · 12:00 AM – 1:00 AM IST'
-            : '12:00:00 AM · MARCH 20, 2027'}
+            ? `GRAND CELEBRATION · ${formattedIst.grandWindowLabel}`
+            : `${formattedIst.timeLabel} · ${formattedIst.dateLabel.toUpperCase()}`}
         </p>
 
         <h1
           className="font-display font-bold text-white text-balance leading-[1.12] drop-shadow-[0_4px_18px_rgba(0,0,0,0.65)]"
           style={{ fontSize: 'clamp(2.1rem, 5vw, 3.5rem)' }}
         >
-          Happy Vaishnavi Day to You! 💓
+          {config.introHeadline}
         </h1>
       </div>
 
-      {/* Liquid Glass Birthday Activation Stage with Centered Radial Fine Grid + Sweep Wave */}
+      {/* Liquid Glass Activation Stage with Centered Radial Fine Grid + Sweep Wave */}
       <div className="relative isolate flex flex-col items-center justify-center gap-5 py-8 w-full max-w-xl">
         <div
           aria-hidden="true"
@@ -203,39 +235,43 @@ export function BirthdayStartedIntro({
           ))}
         </div>
 
-        <p className="text-sm sm:text-base text-[#FEE2E2]/90 max-w-md mx-auto leading-relaxed drop-shadow">
+        <p
+          className="text-sm sm:text-base max-w-md mx-auto leading-relaxed drop-shadow"
+          style={{ color: hexToRgba(mixHex(accent, '#FFFFFF', 0.85), 0.92) }}
+        >
           {isGrandHour
-            ? 'Celebration fireworks are lit — activate the midnight surprises!'
-            : 'Tap below to launch the birthday celebration.'}
+            ? 'Celebration fireworks are lit — activate the surprises!'
+            : config.introSubtitle}
         </p>
 
         <GlassActionButton
           size="lg"
           material="tinted"
-          className="bg-white text-neutral-950 transition-colors duration-300 data-[state=success]:bg-[#EF4444] data-[state=success]:text-white"
+          className="bg-white text-neutral-950 transition-colors duration-300"
           pendingLabel="Activating"
           successLabel="Activated"
           onAction={handleActivateCelebration}
           icon={<ArrowUp className="w-4 h-4" strokeWidth={2.2} />}
           sweep={{
             from: 'center',
-            colors: CELEBRATION_WAVE,
+            colors: celebrationWave,
             change: onContinue,
           }}
         >
-          Activate Birthday
+          Activate Celebration
         </GlassActionButton>
 
-        <div className="h-9 flex items-center justify-center">
+        <div className="h-11 flex items-center justify-center">
           {isGrandHour && (
-            <button
-              type="button"
+            <GlassButton
+              size="md"
+              tint={0}
               onClick={() => void handleLaunchFireworks()}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white/10 hover:bg-white/18 text-[#FEF2F2] border border-white/15 backdrop-blur-md transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF4444]"
+              icon={<HugeiconsIcon icon={SparklesIcon} className="text-[#FBBF24]" />}
+              iconPosition="start"
             >
-              <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#FBBF24]" />
-              <span>Launch Fireworks</span>
-            </button>
+              Launch Fireworks
+            </GlassButton>
           )}
         </div>
       </div>

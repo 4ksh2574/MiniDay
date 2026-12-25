@@ -21,9 +21,65 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
+  html.dark {
+    color-scheme: dark;
+  }
+
   html.dark body {
     background-color: #0b0d13;
     color: #f8fafc;
+  }
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+.glass-reel-viewport {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 22%,
+    #000 78%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 22%,
+    #000 78%,
+    transparent 100%
+  );
+}
+
+.glass-reel-list {
+  height: 180px;
+  padding-block: 72px;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  perspective: 420px;
+  overscroll-behavior-y: contain;
+}
+
+.glass-reel-item {
+  height: 36px;
+  scroll-snap-align: center;
+  --reel-dist: max(var(--picker-offset, 0), calc(-1 * var(--picker-offset, 0)));
+  transform: rotateX(calc(clamp(-3.2, var(--picker-offset, 0), 3.2) * -19deg))
+    scale(calc(1 - min(var(--reel-dist), 3) * 0.055));
+  opacity: calc(max(0.2, 1 - var(--reel-dist) * 0.24));
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-reel-item {
+    transform: none;
   }
 }
 

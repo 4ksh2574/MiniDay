@@ -1,43 +1,41 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { HugeiconsIcon } from '@hugeicons/react';
 import {
-  BookOpen,
+  BookOpen01Icon,
+  Compass01Icon,
+  FavouriteIcon,
+  PlayIcon,
+  SparklesIcon,
+  StarIcon,
+} from '@hugeicons/core-free-icons';
+import {
   Cake,
-  Compass,
   Heart,
-  Music,
   Sparkles,
   Star,
 } from 'lucide-react';
-import { GlassCard } from '@/components/liquid-glass';
+import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { clockAudio } from '../audio/clockAudio';
+import {
+  formatIstDisplay,
+  getContrastTextColor,
+  getSoftAccentHex,
+  hexToRgba,
+  mixHex,
+  normalizeHexColor,
+  sanitizeImageSource,
+  type CelebrationConfig,
+} from '../config/celebrationConfig';
 import { GrandFireworks } from './GrandFireworks';
 
 interface BirthdayCardFullscreenProps {
+  config: CelebrationConfig;
   isGrandHour: boolean;
   soundEnabled: boolean;
   onUnlockAudio: () => Promise<boolean>;
   onReplaySong: () => void;
   onReplayMinigames: () => void;
 }
-
-const BUNTING_COLORS = [
-  '#EF4444',
-  '#FBBF24',
-  '#FB7185',
-  '#F8FAFC',
-  '#34D399',
-  '#FCA5A5',
-];
-
-// Vibrant celebratory ribbon colours that bend along the Liquid Glass card rims
-const RIBBON_COLOURS = [
-  '#ef4444',
-  '#ff6b3d',
-  '#ffd60a',
-  '#ff375f',
-  '#30d158',
-  '#bf5af2',
-];
 
 const FADE_MASK = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 1" preserveAspectRatio="none"><linearGradient id="f"><stop offset="0" stop-opacity="0"/><stop offset=".1"/><stop offset=".9"/><stop offset="1" stop-opacity="0"/></linearGradient><rect width="100" height="1" fill="url(#f)"/></svg>',
@@ -56,13 +54,15 @@ function MarqueeRow({
   shift,
   seconds,
   reverse = false,
+  colours,
 }: {
   shift: number;
   seconds: number;
   reverse?: boolean;
+  colours: string[];
 }) {
-  const pills = [...RIBBON_COLOURS, ...RIBBON_COLOURS].map(
-    (_, i) => RIBBON_COLOURS[(i + shift) % RIBBON_COLOURS.length],
+  const pills = [...colours, ...colours].map(
+    (_, i) => colours[(i + shift) % colours.length],
   );
   return (
     <div
@@ -90,7 +90,7 @@ function MarqueeRow({
   );
 }
 
-const CELEBRATION_PILLARS = [
+const BASE_PILLARS = [
   {
     id: 'spark',
     label: 'Bright Spark',
@@ -103,15 +103,17 @@ const CELEBRATION_PILLARS = [
     blessing:
       'Step by step, every little moment builds endless joy toward your brightest dreams and happiest days.',
   },
-  {
-    id: 'dreams',
-    label: 'Big Dreams',
-    blessing:
-      'Celebrating you on March 20—may every chapter ahead bring magic, laughter, and everything you wish for!',
-  },
 ];
 
-function CelebrationCrestIcon({ className = 'w-6 h-6' }: { className?: string }) {
+function CelebrationCrestIcon({
+  className = 'w-6 h-6',
+  accentColor = '#EF4444',
+  softAccentColor = '#FCA5A5',
+}: {
+  className?: string;
+  accentColor?: string;
+  softAccentColor?: string;
+}) {
   return (
     <svg
       viewBox="0 0 36 36"
@@ -121,15 +123,15 @@ function CelebrationCrestIcon({ className = 'w-6 h-6' }: { className?: string })
     >
       <path
         d="M18 3L31 8.5V17.5C31 25.2 25.4 30.8 18 33C10.6 30.8 5 25.2 5 17.5V8.5L18 3Z"
-        fill="rgba(239, 68, 68, 0.16)"
+        fill={hexToRgba(accentColor, 0.16)}
         stroke="currentColor"
         strokeWidth="2.2"
         strokeLinejoin="round"
       />
       <path
         d="M18 11.5C16.2 9.4 12.6 9.8 11.5 12.6C10.5 15.2 12.6 18.6 18 22.8C23.4 18.6 25.5 15.2 24.5 12.6C23.4 9.8 19.8 9.4 18 11.5Z"
-        fill="#EF4444"
-        stroke="#FCA5A5"
+        fill={accentColor}
+        stroke={softAccentColor}
         strokeWidth="1.2"
         strokeLinejoin="round"
       />
@@ -138,6 +140,7 @@ function CelebrationCrestIcon({ className = 'w-6 h-6' }: { className?: string })
 }
 
 export function BirthdayCardFullscreen({
+  config,
   isGrandHour,
   soundEnabled,
   onUnlockAudio,
@@ -150,9 +153,34 @@ export function BirthdayCardFullscreen({
   const [playingTune, setPlayingTune] = useState(false);
   const [fireworksAuto, setFireworksAuto] = useState(isGrandHour);
   const [volleySignal, setVolleySignal] = useState(0);
+  const [imageBroken, setImageBroken] = useState(false);
   const tuneTimerRef = useRef<number | null>(null);
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
+
+  const accent = normalizeHexColor(config.accentColor, '#EF4444');
+  const softAccent = getSoftAccentHex(accent);
+  const contrastOnAccent = getContrastTextColor(accent);
+  const midAccent = mixHex(accent, '#FFFFFF', 0.25);
+
+  const safeCardImage = useMemo(
+    () => sanitizeImageSource(config.finalCardImage),
+    [config.finalCardImage],
+  );
+  const showPhoto = Boolean(safeCardImage) && !imageBroken;
+
+  useEffect(() => {
+    setImageBroken(false);
+  }, [safeCardImage]);
+
+  const buntingColors = useMemo(
+    () => [accent, '#FBBF24', mixHex(accent, '#FB7185', 0.5), '#F8FAFC', '#34D399', softAccent],
+    [accent, softAccent],
+  );
+  const ribbonColours = useMemo(
+    () => [accent, '#ff6b3d', '#ffd60a', '#ff375f', '#30d158', '#bf5af2'],
+    [accent],
+  );
 
   useEffect(() => {
     setFireworksAuto(isGrandHour);
@@ -219,9 +247,24 @@ export function BirthdayCardFullscreen({
     }
   };
 
+  const formattedIst = formatIstDisplay(config.targetIsoIst);
+  const messageParagraphs = config.cardMessage
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const celebrationPillars = [
+    ...BASE_PILLARS,
+    {
+      id: 'dreams',
+      label: config.occasionName,
+      blessing: config.cardHighlightNote,
+    },
+  ];
+
   const activePillar =
-    CELEBRATION_PILLARS.find((p) => p.id === activePillarId) ??
-    CELEBRATION_PILLARS[0];
+    celebrationPillars.find((p) => p.id === activePillarId) ??
+    celebrationPillars[0];
 
   return (
     <div className="relative z-20 h-dvh w-screen overflow-y-auto overscroll-contain px-4 sm:px-8 pt-20 pb-12 flex flex-col items-center">
@@ -235,7 +278,7 @@ export function BirthdayCardFullscreen({
         />
       )}
 
-      {/* Animated Swaying Red & Gold Celebration Bunting */}
+      {/* Animated Swaying Celebration Bunting */}
       <div
         aria-hidden="true"
         data-glass-skip=""
@@ -249,13 +292,13 @@ export function BirthdayCardFullscreen({
           <path
             d="M0 6 Q300 32 600 12 T1200 8"
             fill="none"
-            stroke="rgba(254, 226, 226, 0.55)"
+            stroke="rgba(255, 240, 240, 0.55)"
             strokeWidth="2.5"
           />
           {Array.from({ length: 16 }, (_, i) => {
             const x = 35 + i * 74;
             const yOffset = Math.sin((i / 15) * Math.PI) * 10 + 10;
-            const color = BUNTING_COLORS[i % BUNTING_COLORS.length];
+            const color = buntingColors[i % buntingColors.length];
             return (
               <polygon
                 key={x}
@@ -280,8 +323,8 @@ export function BirthdayCardFullscreen({
           className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 flex flex-col justify-center gap-3 overflow-hidden"
           style={fadeStyle}
         >
-          <MarqueeRow shift={0} seconds={40} />
-          <MarqueeRow shift={3} seconds={48} reverse />
+          <MarqueeRow shift={0} seconds={40} colours={ribbonColours} />
+          <MarqueeRow shift={3} seconds={48} reverse colours={ribbonColours} />
         </div>
 
         {!cardOpen ? (
@@ -300,72 +343,106 @@ export function BirthdayCardFullscreen({
             />
             <Star
               aria-hidden="true"
-              className="animate-twinkle absolute bottom-6 right-6 w-4 h-4 text-[#F87171] fill-[#F87171]"
-              style={{ animationDelay: '0.9s' }}
+              className="animate-twinkle absolute bottom-6 right-6 w-4 h-4"
+              style={{ animationDelay: '0.9s', color: midAccent, fill: midAccent }}
             />
 
             <div className="relative z-10 flex flex-col items-center gap-5 py-2">
-              {/* Twin Cake + Celebration Crest Seal */}
+              {/* Twin Cake / Optional Photo Medallion + Celebration Crest Seal */}
               <div className="flex items-center justify-center gap-3">
-                <div className="animate-gentle-float w-17 h-17 rounded-full bg-white/10 border border-white/25 flex items-center justify-center text-[#FBBF24] shadow-sm">
-                  <Cake className="w-8 h-8" />
-                </div>
+                {showPhoto ? (
+                  <div
+                    className="animate-gentle-float w-20 h-20 rounded-full overflow-hidden border-2 shadow-md bg-black/30"
+                    style={{ borderColor: hexToRgba(softAccent, 0.65) }}
+                  >
+                    <img
+                      src={safeCardImage}
+                      alt={config.occasionName}
+                      onError={() => setImageBroken(true)}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                ) : (
+                  <div className="animate-gentle-float w-17 h-17 rounded-full bg-white/10 border border-white/25 flex items-center justify-center text-[#FBBF24] shadow-sm">
+                    <Cake className="w-8 h-8" />
+                  </div>
+                )}
+
                 <div
-                  className="animate-gentle-float w-17 h-17 rounded-full bg-[#EF4444]/18 border border-[#FCA5A5]/45 flex flex-col items-center justify-center text-[#FECACA] shadow-sm"
-                  style={{ animationDelay: '0.4s' }}
+                  className="animate-gentle-float w-17 h-17 rounded-full border flex flex-col items-center justify-center shadow-sm"
+                  style={{
+                    animationDelay: '0.4s',
+                    backgroundColor: hexToRgba(accent, 0.18),
+                    borderColor: hexToRgba(softAccent, 0.45),
+                    color: softAccent,
+                  }}
                 >
-                  <CelebrationCrestIcon className="w-7 h-7" />
-                  <span className="text-[9px] font-bold tracking-wider mt-0.5 text-white">
-                    MAR 20
+                  <CelebrationCrestIcon
+                    className="w-7 h-7"
+                    accentColor={accent}
+                    softAccentColor={softAccent}
+                  />
+                  <span className="text-[9px] font-bold tracking-wider mt-0.5 text-white uppercase">
+                    {config.shortBadge}
                   </span>
                 </div>
               </div>
 
               <div className="space-y-2">
-                <p className="text-xs sm:text-sm font-semibold text-[#FCA5A5]">
+                <p
+                  className="text-xs sm:text-sm font-semibold"
+                  style={{ color: softAccent }}
+                >
                   {isGrandHour
-                    ? 'Midnight Grand Celebration · 12:00 AM – 1:00 AM IST'
-                    : 'March 20, 2027 · Special Edition'}
+                    ? `Midnight Grand Celebration · ${formattedIst.grandWindowLabel}`
+                    : config.editionLabel}
                 </p>
                 <h1
                   className="font-display font-bold tracking-tight text-white text-balance leading-[1.12]"
                   style={{ fontSize: 'clamp(2rem, 4.6vw, 3rem)' }}
                 >
-                  Happy Vaishnavi Day to You! 💓
+                  {config.introHeadline}
                 </h1>
                 <p className="text-sm sm:text-base text-white/75 max-w-sm mx-auto leading-relaxed">
-                  A special Liquid Glass keepsake celebration card crafted just
-                  for today.
+                  {config.cardCoverSubtitle}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                <button
-                  type="button"
+                <GlassButton
+                  size="lg"
+                  material="tinted"
+                  style={{ backgroundColor: accent, color: contrastOnAccent }}
                   onClick={handleToggleCard}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm sm:text-base font-semibold bg-[#EF4444] hover:bg-[#DC2626] text-white shadow-lg transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF4444]"
+                  icon={<HugeiconsIcon icon={BookOpen01Icon} />}
+                  iconPosition="start"
                 >
-                  <BookOpen className="w-4 h-4 shrink-0" />
-                  <span>Open Birthday Card</span>
-                </button>
+                  Open Celebration Card
+                </GlassButton>
 
-                <button
-                  type="button"
+                <GlassButton
+                  size="lg"
+                  tint={0}
+                  backdrop="[data-glass-stage]"
+                  except="[data-glass-host]"
                   onClick={handlePlayTuneClick}
-                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-medium bg-white/12 hover:bg-white/20 text-white border border-white/20 transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                  icon={<HugeiconsIcon icon={PlayIcon} />}
+                  iconPosition="start"
                 >
-                  <Music className="w-4 h-4 shrink-0 text-[#FCA5A5]" />
-                  <span>{playingTune ? 'Playing…' : 'Play Song'}</span>
-                </button>
+                  {playingTune ? 'Playing…' : 'Play'}
+                </GlassButton>
 
-                <button
-                  type="button"
+                <GlassButton
+                  size="lg"
+                  tint={0}
+                  backdrop="[data-glass-stage]"
+                  except="[data-glass-host]"
                   onClick={() => void handleLaunchFireworks()}
-                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-medium bg-[#F59E0B]/20 hover:bg-[#F59E0B]/30 text-[#FDE68A] border border-[#FBBF24]/35 transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                  icon={<HugeiconsIcon icon={SparklesIcon} className="text-[#FBBF24]" />}
+                  iconPosition="start"
                 >
-                  <Sparkles className="w-4 h-4 shrink-0 text-[#FBBF24]" />
-                  <span>Launch Fireworks</span>
-                </button>
+                  Launch Fireworks
+                </GlassButton>
               </div>
             </div>
           </GlassCard>
@@ -380,13 +457,12 @@ export function BirthdayCardFullscreen({
                 data-glass-skip=""
                 className="pointer-events-none absolute -inset-8 rounded-[42px]"
                 style={{
-                  background:
-                    'radial-gradient(circle at 30% 45%, rgba(239,68,68,0.22), transparent 68%)',
+                  background: `radial-gradient(circle at 30% 45%, ${hexToRgba(accent, 0.24)}, transparent 68%)`,
                 }}
               />
             )}
 
-            {/* Left Liquid Glass Card: Keepsake Date Medallion & Spotlight */}
+            {/* Left Liquid Glass Card: Keepsake Photo/Date Medallion & Spotlight */}
             <GlassCard
               live
               backdrop="[data-glass-stage]"
@@ -396,22 +472,54 @@ export function BirthdayCardFullscreen({
               className="w-full lg:w-80 shrink-0 p-6 sm:p-7 flex flex-col items-center justify-between gap-6 text-center"
             >
               <div className="w-full flex items-center justify-between text-xs font-semibold text-white/70">
-                <span>MAR 20 · BIRTHDAY</span>
-                <span className="tabular-nums text-[#FCA5A5]">2027</span>
+                <span className="uppercase">{config.shortBadge} · CELEBRATION</span>
+                <span className="tabular-nums" style={{ color: softAccent }}>
+                  {formattedIst.yearLabel}
+                </span>
               </div>
 
-              <div className="space-y-4 py-2">
-                <div className="mx-auto w-24 h-24 rounded-full bg-gradient-to-br from-[#EF4444]/25 via-[#F59E0B]/15 to-[#EC4899]/20 border border-white/25 flex items-center justify-center relative shadow-inner">
-                  <Heart className="w-11 h-11 text-[#F87171] fill-[#EF4444]/35" />
-                  <Sparkles className="w-4 h-4 text-[#FBBF24] absolute top-3 right-3 animate-twinkle" />
-                </div>
+              <div className="space-y-4 py-2 w-full flex flex-col items-center">
+                {showPhoto ? (
+                  <div
+                    className="relative w-40 h-40 sm:w-44 sm:h-44 rounded-2xl overflow-hidden border shadow-[0_14px_34px_rgba(0,0,0,0.45)] bg-black/35"
+                    style={{ borderColor: hexToRgba(softAccent, 0.45) }}
+                  >
+                    <img
+                      src={safeCardImage}
+                      alt={`${config.occasionName} keepsake`}
+                      onError={() => setImageBroken(true)}
+                      className="w-full h-full object-cover"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-2xl ring-1 ring-inset ring-white/20"
+                    />
+                    <Sparkles className="w-4 h-4 text-[#FBBF24] absolute top-2.5 right-2.5 drop-shadow animate-twinkle" />
+                  </div>
+                ) : (
+                  <div
+                    className="mx-auto w-24 h-24 rounded-full border border-white/25 flex items-center justify-center relative shadow-inner"
+                    style={{
+                      backgroundImage: `linear-gradient(135deg, ${hexToRgba(accent, 0.28)}, rgba(245,158,11,0.16), rgba(236,72,153,0.2))`,
+                    }}
+                  >
+                    <Heart
+                      className="w-11 h-11"
+                      style={{ color: midAccent, fill: hexToRgba(accent, 0.35) }}
+                    />
+                    <Sparkles className="w-4 h-4 text-[#FBBF24] absolute top-3 right-3 animate-twinkle" />
+                  </div>
+                )}
 
                 <div className="space-y-1">
                   <p className="font-display text-xl font-bold text-white">
-                    Vaishnavi Day
+                    {config.occasionName}
                   </p>
-                  <p className="text-xs sm:text-sm font-medium text-[#FCA5A5]">
-                    March 20, 2027
+                  <p
+                    className="text-xs sm:text-sm font-medium"
+                    style={{ color: softAccent }}
+                  >
+                    {formattedIst.dateLabel}
                   </p>
                   <p className="text-xs text-white/70 leading-relaxed pt-1 max-w-[210px] mx-auto">
                     Make a wish, shine bright, and enjoy every magical moment
@@ -421,31 +529,39 @@ export function BirthdayCardFullscreen({
               </div>
 
               <div className="w-full flex flex-col items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleToggleBeacon}
-                  className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
+                <GlassButton
+                  size="sm"
+                  material={beaconLit ? 'tinted' : 'clear'}
+                  tint={beaconLit ? undefined : 0}
+                  backdrop={beaconLit ? undefined : '[data-glass-stage]'}
+                  except={beaconLit ? undefined : '[data-glass-host]'}
+                  className="w-full"
+                  style={
                     beaconLit
-                      ? 'bg-[#EF4444] hover:bg-[#DC2626] text-white border-[#F87171]/60 shadow-[0_8px_20px_-6px_rgba(239,68,68,0.55)]'
-                      : 'bg-white/10 hover:bg-white/15 text-white/85 border-white/20'
-                  }`}
+                      ? { backgroundColor: accent, color: contrastOnAccent }
+                      : undefined
+                  }
+                  onClick={handleToggleBeacon}
+                  icon={<HugeiconsIcon icon={Compass01Icon} />}
+                  iconPosition="start"
                 >
-                  <Compass className="w-4 h-4 shrink-0" />
-                  <span>
-                    {beaconLit
-                      ? 'Birthday Spotlight: On'
-                      : 'Enable Spotlight'}
-                  </span>
-                </button>
+                  {beaconLit ? 'Celebration Spotlight: On' : 'Enable Spotlight'}
+                </GlassButton>
 
                 <div className="flex items-center gap-2 text-xs text-white/60">
-                  <CelebrationCrestIcon className="w-4 h-4 text-[#F87171]" />
-                  <span>Vaishnavi Edition</span>
+                  <span style={{ color: midAccent }}>
+                    <CelebrationCrestIcon
+                      className="w-4 h-4"
+                      accentColor={accent}
+                      softAccentColor={softAccent}
+                    />
+                  </span>
+                  <span>{config.occasionName} Edition</span>
                 </div>
               </div>
             </GlassCard>
 
-            {/* Right Liquid Glass Card: Birthday Letter, Wishes & Controls */}
+            {/* Right Liquid Glass Card: Celebration Letter, Wishes & Controls */}
             <GlassCard
               live
               backdrop="[data-glass-stage]"
@@ -456,12 +572,15 @@ export function BirthdayCardFullscreen({
             >
               <div className="space-y-5">
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-xs sm:text-sm font-semibold text-[#FCA5A5] inline-flex items-center gap-1.5">
+                  <span
+                    className="text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
+                    style={{ color: softAccent }}
+                  >
                     <Sparkles className="w-4 h-4 shrink-0 text-[#FBBF24]" />
                     <span>
                       {isGrandHour
-                        ? 'Grand Midnight Hour · 12 AM – 1 AM IST'
-                        : 'Birthday Celebration Card'}
+                        ? `Grand Celebration Hour · ${formattedIst.grandWindowLabel}`
+                        : `${config.occasionName} Card`}
                     </span>
                   </span>
 
@@ -478,54 +597,61 @@ export function BirthdayCardFullscreen({
                   className="font-display font-bold tracking-tight text-white text-balance leading-[1.12]"
                   style={{ fontSize: 'clamp(1.85rem, 3.8vw, 2.75rem)' }}
                 >
-                  Happy Vaishnavi Day to You! 💓
+                  {config.introHeadline}
                 </h1>
 
-                {/* Heartfelt Birthday Greeting Letter */}
+                {/* Heartfelt Celebration Greeting Letter */}
                 <div className="rounded-2xl bg-white/[0.06] border border-white/12 p-5 sm:p-6 space-y-3">
-                  <p className="font-display text-base sm:text-lg font-semibold text-[#FCA5A5]">
-                    Happyyyy Birthdayyyyy Vaishnavi! 🎀✨
+                  <p
+                    className="font-display text-base sm:text-lg font-semibold"
+                    style={{ color: softAccent }}
+                  >
+                    {config.cardGreetingTitle}
                   </p>
                   <div className="space-y-2.5 text-sm sm:text-[15px] text-white/85 leading-relaxed">
-                    <p>
-                      Wishing you a day filled with the biggest smiles, sweetest
-                      surprises, endless laughter, and all the happiness you
-                      deserve! May this new chapter bring you countless little
-                      reasons to smile and beautiful memories to cherish.
-                    </p>
-                    <p>
-                      Stay the adorable, wonderful person you are. Keep shining,
-                      keep smiling, and never lose that little spark that makes
-                      you you. 🥹💗
-                    </p>
-                    <p className="font-medium text-white">
-                      Have the most magical birthday everrrr!!
-                    </p>
+                    {messageParagraphs.map((para, idx) => (
+                      <p
+                        key={idx}
+                        className={
+                          idx === messageParagraphs.length - 1 &&
+                          messageParagraphs.length > 1
+                            ? 'font-medium text-white'
+                            : undefined
+                        }
+                      >
+                        {para}
+                      </p>
+                    ))}
                   </div>
                   <p className="font-display text-sm sm:text-base font-medium text-[#FBBF24] pt-1">
-                    Lots of happiness, today and always! 🌷cutie
+                    {config.cardSignOff}
                   </p>
                 </div>
 
                 {/* Interactive Celebration Wishes */}
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    {CELEBRATION_PILLARS.map((pillar, index) => {
+                    {celebrationPillars.map((pillar, index) => {
                       const active = pillar.id === activePillarId;
                       return (
-                        <button
+                        <GlassButton
                           key={pillar.id}
-                          type="button"
-                          onClick={() => void handleSelectPillar(pillar.id, index)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 ${
+                          size="xs"
+                          material={active ? 'tinted' : 'clear'}
+                          tint={active ? undefined : 0}
+                          backdrop={active ? undefined : '[data-glass-stage]'}
+                          except={active ? undefined : '[data-glass-host]'}
+                          style={
                             active
-                              ? 'bg-[#EF4444] text-white'
-                              : 'bg-white/10 hover:bg-white/18 text-white/80'
-                          }`}
+                              ? { backgroundColor: accent, color: contrastOnAccent }
+                              : undefined
+                          }
+                          onClick={() => void handleSelectPillar(pillar.id, index)}
+                          icon={<HugeiconsIcon icon={StarIcon} />}
+                          iconPosition="start"
                         >
-                          <Star className="w-3 h-3 shrink-0" />
-                          <span>{pillar.label}</span>
-                        </button>
+                          {pillar.label}
+                        </GlassButton>
                       );
                     })}
                   </div>
@@ -537,50 +663,54 @@ export function BirthdayCardFullscreen({
 
               {/* Action Bar */}
               <div className="pt-4 border-t border-white/15 flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
+                <GlassButton
+                  size="md"
+                  material="tinted"
+                  style={{ backgroundColor: accent, color: contrastOnAccent }}
                   onClick={handlePlayTuneClick}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-[#EF4444] hover:bg-[#DC2626] text-white transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EF4444]"
+                  icon={<HugeiconsIcon icon={PlayIcon} />}
+                  iconPosition="start"
                 >
-                  <Music className="w-4 h-4 shrink-0" />
-                  <span>
-                    {playingTune ? 'Playing Birthday Tune…' : 'Play Birthday Tune'}
-                  </span>
-                </button>
+                  {playingTune ? 'Playing Celebration Tune…' : 'Play Celebration Tune'}
+                </GlassButton>
 
-                <button
-                  type="button"
+                <GlassButton
+                  size="md"
+                  tint={0}
+                  backdrop="[data-glass-stage]"
+                  except="[data-glass-host]"
                   onClick={() => void handleLaunchFireworks()}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-[#F59E0B]/20 hover:bg-[#F59E0B]/30 text-[#FDE68A] border border-[#FBBF24]/35 transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                  icon={<HugeiconsIcon icon={SparklesIcon} className="text-[#FBBF24]" />}
+                  iconPosition="start"
                 >
-                  <Sparkles className="w-4 h-4 shrink-0 text-[#FBBF24]" />
-                  <span>Launch Fireworks</span>
-                </button>
+                  Launch Fireworks
+                </GlassButton>
 
                 {isGrandHour && (
-                  <button
-                    type="button"
+                  <GlassButton
+                    size="md"
+                    material={fireworksAuto ? 'tinted' : 'clear'}
+                    tint={fireworksAuto ? undefined : 0}
+                    backdrop={fireworksAuto ? undefined : '[data-glass-stage]'}
+                    except={fireworksAuto ? undefined : '[data-glass-host]'}
+                    className={fireworksAuto ? 'bg-emerald-600 text-white' : 'text-white'}
                     onClick={() => setFireworksAuto((prev) => !prev)}
-                    className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
-                      fireworksAuto
-                        ? 'bg-white/20 text-white border-white/35'
-                        : 'bg-white/8 text-white/70 border-white/15 hover:bg-white/15'
-                    }`}
                   >
-                    <span>
-                      {fireworksAuto ? 'Fireworks Show: On' : 'Fireworks Show: Off'}
-                    </span>
-                  </button>
+                    {fireworksAuto ? 'Fireworks Show: On' : 'Fireworks Show: Off'}
+                  </GlassButton>
                 )}
 
-                <button
-                  type="button"
+                <GlassButton
+                  size="md"
+                  tint={0}
+                  backdrop="[data-glass-stage]"
+                  except="[data-glass-host]"
                   onClick={onReplayMinigames}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-white/10 hover:bg-white/18 text-white/90 border border-white/15 transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                  icon={<HugeiconsIcon icon={FavouriteIcon} style={{ color: midAccent }} />}
+                  iconPosition="start"
                 >
-                  <Heart className="w-4 h-4 shrink-0 text-[#F87171]" />
-                  <span>Replay Minigames</span>
-                </button>
+                  Replay Minigames
+                </GlassButton>
               </div>
             </GlassCard>
           </div>

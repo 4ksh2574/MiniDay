@@ -125,7 +125,7 @@ const MERGED_SHIFT = 3
 const fallback: Record<GlassMaterial, string> = {
   // Text follows the glass's own tone once it draws, so it reads on any backdrop.
   clear:
-    'border border-black/10 bg-white/60 text-neutral-900 shadow-sm backdrop-blur-md dark:border-white/15 dark:bg-white/10 dark:text-white data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900',
+    'border border-black/10 bg-white/60 text-neutral-900 shadow-sm backdrop-blur-md dark:border-white/15 dark:bg-white/12 dark:text-white data-[glass-tone=dark]:text-white [html:not(.dark)_&][data-glass-tone=light]:text-neutral-900',
   tinted: '',
 }
 
@@ -194,6 +194,7 @@ export function GlassActionButton({
   tint,
   disabled = false,
   className = '',
+  style,
   type = 'button',
   ...rest
 }: GlassActionButtonProps) {
@@ -305,7 +306,7 @@ export function GlassActionButton({
       aria-disabled={state !== 'idle' || undefined}
       disabled={disabled}
       onClick={(event) => run(event.currentTarget)}
-      style={{ paddingRight: s.merged }}
+      style={{ ...style, paddingRight: s.merged }}
       className={`inline-flex shrink-0 cursor-pointer items-center rounded-full font-semibold whitespace-nowrap outline-none select-none focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-default ${s.host} ${fallback[material]} ${className}`}
       {...rest}
     >
