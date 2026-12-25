@@ -172,7 +172,7 @@ export function BirthdayStartedIntro({
         <p className="font-mono-tabular text-xs sm:text-sm font-semibold tracking-widest text-[#FBBF24] drop-shadow">
           {isGrandHour
             ? 'MIDNIGHT GRAND CELEBRATION · 12:00 AM – 1:00 AM IST'
-            : '12:00:00 AM · DECEMBER 14, 2026'}
+            : '12:00:00 AM · MARCH 20, 2027'}
         </p>
 
         <h1

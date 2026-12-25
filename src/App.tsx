@@ -10,11 +10,11 @@ import { CakeCandlesGame } from './components/CakeCandlesGame';
 import { BirthdayConfetti } from './components/BirthdayConfetti';
 import { BirthdayCardFullscreen } from './components/BirthdayCardFullscreen';
 
-// Exact target: 12:00 AM December 14, 2026 IST (UTC+05:30)
-const TARGET_EPOCH_MS = Date.parse('2026-12-14T00:00:00+05:30');
-// 11:00 PM Dec 13, 2026 IST (Final Hour special mode)
+// Exact target: 12:00 AM March 20, 2027 IST (UTC+05:30)
+const TARGET_EPOCH_MS = Date.parse('2027-03-20T00:00:00+05:30');
+// 11:00 PM Mar 19, 2027 IST (Final Hour special mode)
 const FINAL_HOUR_START_MS = TARGET_EPOCH_MS - 60 * 60 * 1000;
-// 1:00 AM Dec 14, 2026 IST (End of 12 AM – 1 AM Grand Celebration window)
+// 1:00 AM Mar 20, 2027 IST (End of 12 AM – 1 AM Grand Celebration window)
 const GRAND_HOUR_END_MS = TARGET_EPOCH_MS + 60 * 60 * 1000;
 
 type ExperiencePhase = 'countdown' | 'intro' | 'heart' | 'cake' | 'card';

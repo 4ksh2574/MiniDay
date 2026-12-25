@@ -107,7 +107,7 @@ const CELEBRATION_PILLARS = [
     id: 'dreams',
     label: 'Big Dreams',
     blessing:
-      'Celebrating you on December 14—may every chapter ahead bring magic, laughter, and everything you wish for!',
+      'Celebrating you on March 20—may every chapter ahead bring magic, laughter, and everything you wish for!',
   },
 ];
 
@@ -316,7 +316,7 @@ export function BirthdayCardFullscreen({
                 >
                   <CelebrationCrestIcon className="w-7 h-7" />
                   <span className="text-[9px] font-bold tracking-wider mt-0.5 text-white">
-                    DEC 14
+                    MAR 20
                   </span>
                 </div>
               </div>
@@ -325,7 +325,7 @@ export function BirthdayCardFullscreen({
                 <p className="text-xs sm:text-sm font-semibold text-[#FCA5A5]">
                   {isGrandHour
                     ? 'Midnight Grand Celebration · 12:00 AM – 1:00 AM IST'
-                    : 'December 14, 2026 · Special Edition'}
+                    : 'March 20, 2027 · Special Edition'}
                 </p>
                 <h1
                   className="font-display font-bold tracking-tight text-white text-balance leading-[1.12]"
@@ -396,8 +396,8 @@ export function BirthdayCardFullscreen({
               className="w-full lg:w-80 shrink-0 p-6 sm:p-7 flex flex-col items-center justify-between gap-6 text-center"
             >
               <div className="w-full flex items-center justify-between text-xs font-semibold text-white/70">
-                <span>DEC 14 · BIRTHDAY</span>
-                <span className="tabular-nums text-[#FCA5A5]">2026</span>
+                <span>MAR 20 · BIRTHDAY</span>
+                <span className="tabular-nums text-[#FCA5A5]">2027</span>
               </div>
 
               <div className="space-y-4 py-2">
@@ -411,7 +411,7 @@ export function BirthdayCardFullscreen({
                     Vaishnavi Day
                   </p>
                   <p className="text-xs sm:text-sm font-medium text-[#FCA5A5]">
-                    December 14, 2026
+                    March 20, 2027
                   </p>
                   <p className="text-xs text-white/70 leading-relaxed pt-1 max-w-[210px] mx-auto">
                     Make a wish, shine bright, and enjoy every magical moment
