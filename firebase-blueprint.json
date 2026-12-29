@@ -98,6 +98,18 @@
           "minLength": 0,
           "maxLength": 200000
         },
+        "clockOffsetX": {
+          "type": "number",
+          "description": "Horizontal offset percentage (-35 to 35) for repositioning the main countdown clock.",
+          "minimum": -35,
+          "maximum": 35
+        },
+        "clockOffsetY": {
+          "type": "number",
+          "description": "Vertical offset percentage (-35 to 35) for repositioning the main countdown clock.",
+          "minimum": -35,
+          "maximum": 35
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
@@ -120,6 +132,8 @@
         "clockBgColor",
         "clockBgImage",
         "finalCardImage",
+        "clockOffsetX",
+        "clockOffsetY",
         "updatedAt"
       ]
     },

@@ -16,6 +16,10 @@ export const CELEBRATION_LIMITS = {
   cardSignOffMax: 120,
   cardHighlightNoteMax: 240,
   imageDataMax: 200000,
+  clockOffsetXMin: -35,
+  clockOffsetXMax: 35,
+  clockOffsetYMin: -35,
+  clockOffsetYMax: 35,
 } as const;
 
 export const IST_ISO_PATTERN =
@@ -39,6 +43,8 @@ export interface CelebrationConfig {
   clockBgColor: string;
   clockBgImage: string;
   finalCardImage: string;
+  clockOffsetX: number;
+  clockOffsetY: number;
 }
 
 export const DEFAULT_CELEBRATION_CONFIG: CelebrationConfig = {
@@ -63,6 +69,8 @@ export const DEFAULT_CELEBRATION_CONFIG: CelebrationConfig = {
   clockBgColor: '#0B0D13',
   clockBgImage: '',
   finalCardImage: '',
+  clockOffsetX: 0,
+  clockOffsetY: 0,
 };
 
 export function normalizeHexColor(value: unknown, fallback: string): string {
@@ -123,6 +131,25 @@ export function getDeepAccentHex(accentHex: string): string {
   return mixHex(accentHex, '#08090E', 0.72);
 }
 
+/** Ensures accent text stays comfortably readable on light cream cardstock paper. */
+export function getInkAccentForPaper(accentHex: string): string {
+  const clean = normalizeHexColor(accentHex, '#EF4444');
+  let lum = getRelativeLuminance(clean);
+  if (lum <= 0.24) return clean;
+  let darkened = clean;
+  for (let i = 1; i <= 6 && lum > 0.22; i++) {
+    darkened = mixHex(clean, '#1E1614', i * 0.14);
+    lum = getRelativeLuminance(darkened);
+  }
+  return darkened;
+}
+
+export function clampClockOffset(value: unknown, min: number, max: number): number {
+  const num = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+  if (!Number.isFinite(num)) return 0;
+  return Math.round(Math.max(min, Math.min(max, num)) * 10) / 10;
+}
+
 export function sanitizeImageSource(
   value: unknown,
   maxLength: number = CELEBRATION_LIMITS.imageDataMax,
@@ -141,7 +168,7 @@ export function sanitizeImageSource(
 }
 
 export async function compressImageFileToDataUrl(
-  file: File,
+  file: Blob,
   options?: { maxDimension?: number; maxLength?: number },
 ): Promise<string> {
   const maxDimension = options?.maxDimension ?? 960;
@@ -326,6 +353,16 @@ export function sanitizeCelebrationConfig(
     finalCardImage: sanitizeImageSource(
       raw.finalCardImage,
       CELEBRATION_LIMITS.imageDataMax,
+    ),
+    clockOffsetX: clampClockOffset(
+      raw.clockOffsetX,
+      CELEBRATION_LIMITS.clockOffsetXMin,
+      CELEBRATION_LIMITS.clockOffsetXMax,
+    ),
+    clockOffsetY: clampClockOffset(
+      raw.clockOffsetY,
+      CELEBRATION_LIMITS.clockOffsetYMin,
+      CELEBRATION_LIMITS.clockOffsetYMax,
     ),
   };
 }

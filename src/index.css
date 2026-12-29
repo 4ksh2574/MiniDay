@@ -5,6 +5,7 @@
   :root {
     --font-display: 'Fredoka', system-ui, -apple-system, sans-serif;
     --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
     --glass-surface: #130b10;
   }
@@ -92,6 +93,79 @@
   font-variant-numeric: tabular-nums;
 }
 
+.font-serif-card {
+  font-family: var(--font-serif);
+}
+
+.stationery-paper {
+  background-color: #faf5eb;
+  background-image:
+    radial-gradient(ellipse 90% 80% at 15% 10%, rgba(255, 255, 255, 0.78), transparent 60%),
+    radial-gradient(ellipse 80% 70% at 90% 90%, rgba(212, 196, 170, 0.28), transparent 65%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(120, 96, 68, 0.018) 0px,
+      rgba(120, 96, 68, 0.018) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(120, 96, 68, 0.014) 0px,
+      rgba(120, 96, 68, 0.014) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+}
+
+.stationery-paper-inner {
+  background-color: #fcf8f0;
+  background-image:
+    radial-gradient(ellipse 90% 80% at 20% 12%, rgba(255, 255, 255, 0.7), transparent 60%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(120, 96, 68, 0.014) 0px,
+      rgba(120, 96, 68, 0.014) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+}
+
+/* 3D folded greeting card cover flip */
+@keyframes greetingSpreadIn {
+  0% {
+    opacity: 0;
+    transform: perspective(1800px) rotateX(3.5deg) scale(0.96) translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1800px) rotateX(0deg) scale(1) translateY(0);
+  }
+}
+
+.animate-greeting-spread {
+  animation: greetingSpreadIn 720ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes waxSealPop {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.85;
+  }
+  58% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-wax-seal {
+  animation: waxSealPop 580ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 /* Split-Flap 3D mechanical fold animations */
 @keyframes flapTopFold {
   0% {
@@ -100,14 +174,14 @@
   }
   100% {
     transform: rotateX(-90deg);
-    filter: brightness(0.86);
+    filter: brightness(0.84);
   }
 }
 
 @keyframes flapBottomUnfold {
   0% {
     transform: rotateX(90deg);
-    filter: brightness(0.86);
+    filter: brightness(0.84);
   }
   100% {
     transform: rotateX(0deg);
@@ -117,13 +191,13 @@
 
 .animate-flap-top {
   transform-origin: bottom center;
-  animation: flapTopFold 140ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  animation: flapTopFold 165ms cubic-bezier(0.55, 0.06, 0.68, 0.19) forwards;
   backface-visibility: hidden;
 }
 
 .animate-flap-bottom {
   transform-origin: top center;
-  animation: flapBottomUnfold 160ms cubic-bezier(0, 0, 0.2, 1) 120ms forwards;
+  animation: flapBottomUnfold 200ms cubic-bezier(0.22, 1, 0.36, 1) 145ms forwards;
   transform: rotateX(90deg);
   backface-visibility: hidden;
 }
@@ -131,25 +205,31 @@
 /* Birthday Day Started 12 AM festive animations */
 @keyframes ringExpand {
   0% {
-    transform: scale(0.35);
-    opacity: 0.9;
+    transform: scale(0.45);
+    opacity: 0;
+  }
+  14% {
+    opacity: 0.72;
   }
   100% {
-    transform: scale(2.35);
+    transform: scale(2.4);
     opacity: 0;
   }
 }
 
 .animate-ring-expand {
-  animation: ringExpand 1.9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: ringExpand 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 @keyframes clockStrike {
   0% {
-    transform: rotate(-38deg);
+    transform: rotate(-32deg);
   }
-  70% {
-    transform: rotate(4deg);
+  65% {
+    transform: rotate(3deg);
+  }
+  84% {
+    transform: rotate(-1deg);
   }
   100% {
     transform: rotate(0deg);
@@ -158,13 +238,13 @@
 
 .animate-clock-strike {
   transform-origin: 50px 50px;
-  animation: clockStrike 950ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: clockStrike 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes introHeadlineIn {
   0% {
     opacity: 0;
-    transform: translateY(18px) scale(0.92);
+    transform: translateY(16px) scale(0.95);
   }
   100% {
     opacity: 1;
@@ -173,62 +253,82 @@
 }
 
 .animate-intro-in {
-  animation: introHeadlineIn 680ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: introHeadlineIn 820ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes sparkleTwinkle {
   0%, 100% {
-    transform: scale(0.82) rotate(0deg);
-    opacity: 0.65;
+    transform: scale(0.88) rotate(0deg);
+    opacity: 0.58;
   }
   50% {
-    transform: scale(1.18) rotate(18deg);
-    opacity: 1;
+    transform: scale(1.12) rotate(14deg);
+    opacity: 0.98;
   }
 }
 
 .animate-twinkle {
-  animation: sparkleTwinkle 2.2s ease-in-out infinite;
+  animation: sparkleTwinkle 3s ease-in-out infinite;
 }
 
 /* Candle flame & smoke */
 @keyframes flameFlicker {
-  0%, 100% {
-    transform: scale(1) rotate(-2deg);
+  0% {
+    transform: scale(1, 1) rotate(-1.2deg) translateX(0px);
     opacity: 0.96;
   }
-  35% {
-    transform: scale(1.07, 0.95) rotate(2.5deg);
+  18% {
+    transform: scale(1.03, 0.97) rotate(1.6deg) translateX(0.4px);
     opacity: 1;
   }
-  70% {
-    transform: scale(0.95, 1.07) rotate(-1.5deg);
-    opacity: 0.92;
+  37% {
+    transform: scale(0.97, 1.05) rotate(-0.8deg) translateX(-0.3px);
+    opacity: 0.93;
+  }
+  56% {
+    transform: scale(1.05, 0.96) rotate(2.1deg) translateX(0.5px);
+    opacity: 0.99;
+  }
+  78% {
+    transform: scale(0.96, 1.04) rotate(-1.8deg) translateX(-0.4px);
+    opacity: 0.94;
+  }
+  100% {
+    transform: scale(1, 1) rotate(-1.2deg) translateX(0px);
+    opacity: 0.96;
   }
 }
 
 .animate-flame {
   transform-origin: bottom center;
-  animation: flameFlicker 1.1s ease-in-out infinite;
+  animation: flameFlicker 1.7s ease-in-out infinite;
 }
 
 @keyframes smokeRise {
   0% {
-    transform: translateY(0px) scale(0.7);
-    opacity: 0.78;
+    transform: translateY(0px) translateX(0px) scale(0.65);
+    opacity: 0.72;
+    filter: blur(0.4px);
   }
-  60% {
-    transform: translateY(-22px) translateX(4px) scale(1.15);
-    opacity: 0.42;
+  32% {
+    transform: translateY(-14px) translateX(5px) scale(0.95);
+    opacity: 0.52;
+    filter: blur(1px);
+  }
+  68% {
+    transform: translateY(-30px) translateX(-4px) scale(1.3);
+    opacity: 0.24;
+    filter: blur(2px);
   }
   100% {
-    transform: translateY(-44px) translateX(-3px) scale(1.5);
+    transform: translateY(-50px) translateX(3px) scale(1.65);
     opacity: 0;
+    filter: blur(3.2px);
   }
 }
 
 .animate-smoke {
-  animation: smokeRise 1.3s ease-out forwards;
+  animation: smokeRise 1.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes waveSlide {
@@ -241,43 +341,46 @@
 }
 
 .animate-heart-wave {
-  animation: waveSlide 1.8s linear infinite;
+  animation: waveSlide 2.2s linear infinite;
 }
 
 @keyframes floatingPop {
   0% {
-    transform: translateY(0) scale(0.7);
+    transform: translateY(0) scale(0.76);
+    opacity: 0.95;
+  }
+  30% {
     opacity: 1;
   }
   100% {
-    transform: translateY(-62px) scale(1.22);
+    transform: translateY(-64px) scale(1.16);
     opacity: 0;
   }
 }
 
 .animate-heart-pop {
-  animation: floatingPop 650ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: floatingPop 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes rippleOut {
   0% {
-    transform: scale(0.85);
-    opacity: 0.7;
+    transform: scale(0.84);
+    opacity: 0.62;
   }
   100% {
-    transform: scale(1.42);
+    transform: scale(1.48);
     opacity: 0;
   }
 }
 
 .animate-ripple-out {
-  animation: rippleOut 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: rippleOut 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes cardEnter {
   0% {
     opacity: 0;
-    transform: scale(0.93) translateY(18px);
+    transform: scale(0.95) translateY(14px);
   }
   100% {
     opacity: 1;
@@ -286,21 +389,27 @@
 }
 
 .animate-card-enter {
-  animation: cardEnter 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: cardEnter 640ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes buntingSway {
-  0%, 100% {
-    transform: rotate(-1.4deg);
+  0% {
+    transform: rotate(-1.1deg);
   }
-  50% {
-    transform: rotate(1.4deg);
+  38% {
+    transform: rotate(0.95deg);
+  }
+  67% {
+    transform: rotate(-0.55deg);
+  }
+  100% {
+    transform: rotate(-1.1deg);
   }
 }
 
 .animate-bunting {
   transform-origin: top center;
-  animation: buntingSway 4.2s ease-in-out infinite;
+  animation: buntingSway 6s ease-in-out infinite;
 }
 
 @keyframes subtleFloat {
@@ -308,46 +417,50 @@
     transform: translateY(0px);
   }
   50% {
-    transform: translateY(-5px);
+    transform: translateY(-4px);
   }
 }
 
 .animate-gentle-float {
-  animation: subtleFloat 5.5s ease-in-out infinite;
+  animation: subtleFloat 6.6s ease-in-out infinite;
 }
 
 @keyframes wishFloatUp {
   0% {
     opacity: 0;
-    transform: translateY(8px) scale(0.7);
+    transform: translateY(6px) translateX(0px) scale(0.76);
   }
-  20% {
+  18% {
     opacity: 1;
-    transform: translateY(-8px) scale(1.08);
+    transform: translateY(-10px) translateX(3px) scale(1.04);
+  }
+  60% {
+    opacity: 0.72;
+    transform: translateY(-56px) translateX(-4px) scale(1.09);
   }
   100% {
     opacity: 0;
-    transform: translateY(-96px) scale(1.15);
+    transform: translateY(-104px) translateX(2px) scale(1.13);
   }
 }
 
 .animate-wish-float {
-  animation: wishFloatUp 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: wishFloatUp 1.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes finalSecondPulse {
   0%, 100% {
-    transform: scale(0.96);
-    opacity: 0.45;
+    transform: scale(0.97);
+    opacity: 0.42;
   }
-  50% {
-    transform: scale(1.08);
-    opacity: 0.85;
+  45% {
+    transform: scale(1.06);
+    opacity: 0.8;
   }
 }
 
 .animate-final-pulse {
-  animation: finalSecondPulse 1s ease-in-out infinite;
+  animation: finalSecondPulse 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -181,7 +181,7 @@ export const FlipUnit = memo(function FlipUnit({
       s.previous = s.current;
       s.current = formatted;
       s.flip = 0;
-      s.impact.v = Math.min(s.impact.v + 3.2, 6.5);
+      s.impact.v = Math.min(s.impact.v + 2.4, 5.2);
     }
   }, [formatted]);
 
@@ -221,7 +221,7 @@ export const FlipUnit = memo(function FlipUnit({
       let moving = false;
 
       if (s.flip < 1) {
-        s.flip = Math.min(1, s.flip + dt / 0.28);
+        s.flip = Math.min(1, s.flip + dt / 0.36);
         if (s.flip < 1) moving = true;
       }
 
@@ -229,7 +229,7 @@ export const FlipUnit = memo(function FlipUnit({
       const a = stepSpring(s.hx, hoverTarget, HOVER_X.omega, HOVER_X.zeta, dt);
       const b = stepSpring(s.hy, hoverTarget, HOVER_Y.omega, HOVER_Y.zeta, dt);
       const c = stepSpring(s.press, s.pressed ? 1 : 0, PRESS.omega, PRESS.zeta, dt);
-      const d = stepSpring(s.impact, 0, 19, 0.45, dt);
+      const d = stepSpring(s.impact, 0, 15, 0.62, dt);
 
       return moving || a || b || c || d;
     },
@@ -259,12 +259,27 @@ export const FlipUnit = memo(function FlipUnit({
         drawDigitHalf(bg, s.current, cx, cy, w, h, 'top', 1, fontSize, accent, 0, p);
         drawDigitHalf(bg, s.current, cx, cy, w, h, 'bottom', 1, fontSize, accent, 0, p);
       } else if (t < 0.5) {
-        const foldRatio = Math.cos(t * Math.PI);
-        // Static new top revealed underneath
-        drawDigitHalf(bg, s.current, cx, cy, w, h, 'top', 1, fontSize, accent, 0, p);
+        const u = t / 0.5;
+        const eased = u * u * (0.42 + 0.58 * u);
+        const foldRatio = Math.cos(eased * (Math.PI / 2));
+        // Static new top revealed underneath with subtle receding shadow
+        drawDigitHalf(
+          bg,
+          s.current,
+          cx,
+          cy,
+          w,
+          h,
+          'top',
+          1,
+          fontSize,
+          accent,
+          (1 - eased) * 0.24,
+          p,
+        );
         // Static old bottom waiting
         drawDigitHalf(bg, s.previous, cx, cy, w, h, 'bottom', 1, fontSize, accent, 0, p);
-        // Folding old top flap
+        // Folding old top flap with gravity-assisted fall
         drawDigitHalf(
           bg,
           s.previous,
@@ -276,16 +291,31 @@ export const FlipUnit = memo(function FlipUnit({
           foldRatio,
           fontSize,
           accent,
-          (1 - foldRatio) * 0.35,
+          (1 - foldRatio) * 0.34,
           p,
         );
       } else {
-        const unfoldRatio = Math.cos((1 - t) * Math.PI);
+        const u = (t - 0.5) / 0.5;
+        const eased = 1 - Math.pow(1 - u, 2.55);
+        const unfoldRatio = Math.cos((1 - eased) * (Math.PI / 2));
         // Static new top
         drawDigitHalf(bg, s.current, cx, cy, w, h, 'top', 1, fontSize, accent, 0, p);
-        // Static old bottom still behind unfolding flap
-        drawDigitHalf(bg, s.previous, cx, cy, w, h, 'bottom', 1, fontSize, accent, 0.25, p);
-        // Unfolding new bottom flap
+        // Static old bottom deepening in shadow as new flap settles over it
+        drawDigitHalf(
+          bg,
+          s.previous,
+          cx,
+          cy,
+          w,
+          h,
+          'bottom',
+          1,
+          fontSize,
+          accent,
+          lerp(0.14, 0.38, eased),
+          p,
+        );
+        // Unfolding new bottom flap with soft deceleration
         drawDigitHalf(
           bg,
           s.current,
@@ -297,7 +327,7 @@ export const FlipUnit = memo(function FlipUnit({
           unfoldRatio,
           fontSize,
           accent,
-          (1 - unfoldRatio) * 0.28,
+          (1 - unfoldRatio) * 0.26,
           p,
         );
       }

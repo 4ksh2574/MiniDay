@@ -15,6 +15,7 @@ import {
 } from '../config/celebrationConfig';
 import { BirthdayConfetti } from './BirthdayConfetti';
 import { GrandFireworks } from './GrandFireworks';
+import { LiquidMidnightClock } from './LiquidMidnightClock';
 
 interface BirthdayStartedIntroProps {
   config: CelebrationConfig;
@@ -63,6 +64,15 @@ export function BirthdayStartedIntro({
     }
   }, []);
 
+  const handleClockChime = useCallback(async () => {
+    if (soundEnabledRef.current) {
+      const ok = await onUnlockAudio();
+      if (ok) {
+        clockAudio.playMagicShopChime(0.65);
+      }
+    }
+  }, [onUnlockAudio]);
+
   const handleActivateCelebration = useCallback(async () => {
     if (soundEnabledRef.current) {
       const ok = await onUnlockAudio();
@@ -96,106 +106,56 @@ export function BirthdayStartedIntro({
           active
           intensity="finale"
           volleySignal={volleySignal}
+          accentColor={accent}
           onBurstSound={handleBurstSound}
         />
       )}
 
       {/* Festive Burst Confetti on Transition */}
-      <BirthdayConfetti />
+      <BirthdayConfetti accentColor={accent} />
 
-      {/* Expanding Chime Halo Rings */}
-      <div
-        aria-hidden="true"
-        className="relative flex items-center justify-center mb-5"
-      >
+      {/* Expanding Chime Halo Rings around Realistic Liquid Analog Clock */}
+      <div className="relative flex items-center justify-center mb-3">
         <span
-          className="animate-ring-expand absolute w-32 h-32 rounded-full border-2"
-          style={{ borderColor: hexToRgba(accent, 0.75) }}
+          aria-hidden="true"
+          className="animate-ring-expand pointer-events-none absolute w-40 h-40 rounded-full border-2"
+          style={{ borderColor: hexToRgba(accent, 0.68) }}
         />
         <span
-          className="animate-ring-expand absolute w-32 h-32 rounded-full border-2 border-[#FBBF24]/65"
+          aria-hidden="true"
+          className="animate-ring-expand pointer-events-none absolute w-40 h-40 rounded-full border-2 border-[#FBBF24]/58"
           style={{ animationDelay: '0.65s' }}
         />
         {isGrandHour && (
           <span
-            className="animate-ring-expand absolute w-40 h-40 rounded-full border-2"
+            aria-hidden="true"
+            className="animate-ring-expand pointer-events-none absolute w-48 h-48 rounded-full border-2"
             style={{
               animationDelay: '1.15s',
-              borderColor: hexToRgba(softAccent, 0.6),
+              borderColor: hexToRgba(softAccent, 0.52),
             }}
           />
         )}
 
-        {/* Twinkling corner sparkles */}
-        <span className="animate-twinkle absolute -top-3 -left-5 text-[#FBBF24] text-sm">
-          ✦
-        </span>
-        <span
-          className="animate-twinkle absolute -bottom-2 -right-5 text-sm"
-          style={{ animationDelay: '0.8s', color: softAccent }}
-        >
-          ✦
-        </span>
-
-        {/* Animated Clock Striking Target Time */}
+        {/* Ambient radial warmth behind the bezel */}
         <div
-          className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full backdrop-blur-md border-2 flex items-center justify-center"
+          aria-hidden="true"
+          className="pointer-events-none absolute w-52 h-52 rounded-full"
           style={{
-            backgroundColor: hexToRgba(deepAccent, 0.88),
-            borderColor: isGrandHour
-              ? 'rgba(251, 191, 36, 0.85)'
-              : hexToRgba(softAccent, 0.75),
-            boxShadow: isGrandHour
-              ? `0 0 55px rgba(251,191,36,0.42), 0 0 45px ${hexToRgba(accent, 0.52)}`
-              : `0 0 45px ${hexToRgba(accent, 0.45)}`,
+            background: isGrandHour
+              ? `radial-gradient(circle, rgba(251,191,36,0.34) 0%, ${hexToRgba(accent, 0.24)} 48%, transparent 72%)`
+              : `radial-gradient(circle, ${hexToRgba(deepAccent, 0.5)} 0%, ${hexToRgba(accent, 0.24)} 48%, transparent 72%)`,
           }}
-        >
-          <svg viewBox="0 0 100 100" className="w-20 h-20 sm:w-24 sm:h-24">
-            {Array.from({ length: 12 }, (_, i) => {
-              const angle = (i * 30 * Math.PI) / 180;
-              const x1 = 50 + Math.sin(angle) * 38;
-              const y1 = 50 - Math.cos(angle) * 38;
-              const x2 = 50 + Math.sin(angle) * 43;
-              const y2 = 50 - Math.cos(angle) * 43;
-              return (
-                <line
-                  key={i}
-                  x1={x1}
-                  y1={y1}
-                  x2={x2}
-                  y2={y2}
-                  stroke={i === 0 ? '#FBBF24' : hexToRgba(softAccent, 0.68)}
-                  strokeWidth={i === 0 ? '3' : '1.8'}
-                  strokeLinecap="round"
-                />
-              );
-            })}
+        />
 
-            {/* Hour hand */}
-            <line
-              x1="50"
-              y1="50"
-              x2="50"
-              y2="27"
-              stroke="#FBBF24"
-              strokeWidth="3.5"
-              strokeLinecap="round"
-            />
-
-            {/* Minute hand */}
-            <line
-              className="animate-clock-strike"
-              x1="50"
-              y1="50"
-              x2="50"
-              y2="16"
-              stroke={accent}
-              strokeWidth="2.8"
-              strokeLinecap="round"
-            />
-
-            <circle cx="50" cy="50" r="4" fill="#F8FAFC" />
-          </svg>
+        {/* Realistic Liquid Glass Analog Clock */}
+        <div className="relative z-10">
+          <LiquidMidnightClock
+            targetIsoIst={config.targetIsoIst}
+            accentColor={accent}
+            isGrandHour={isGrandHour}
+            onTap={() => void handleClockChime()}
+          />
         </div>
       </div>
 

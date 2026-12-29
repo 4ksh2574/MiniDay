@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createDateInputController } from '@ui-sdk/react/date-input';
 import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -11,8 +11,10 @@ import {
   Calendar,
   ChevronDown,
   ChevronUp,
+  ClipboardPaste,
   Clock,
   ImagePlus,
+  Move,
   Palette,
   Sparkles,
   Trash2,
@@ -28,6 +30,7 @@ import {
   buildAutoCopyForOccasion,
   CELEBRATION_DOC_PATH,
   CELEBRATION_LIMITS,
+  clampClockOffset,
   compressImageFileToDataUrl,
   DEFAULT_CELEBRATION_CONFIG,
   EDITOR_PASSCODE,
@@ -49,8 +52,10 @@ import {
 interface SecretEditorModalProps {
   open: boolean;
   config: CelebrationConfig;
+  initialDraftOverride?: CelebrationConfig | null;
   unlockedPasscode: string;
   onClose: () => void;
+  onStartLiveReposition: (draftConfig: CelebrationConfig) => void;
   onLaunchPreview: (previewConfig: CelebrationConfig) => void;
 }
 
@@ -82,8 +87,10 @@ function getNextMidnightIstIso(): string {
 export function SecretEditorModal({
   open,
   config,
+  initialDraftOverride,
   unlockedPasscode,
   onClose,
+  onStartLiveReposition,
   onLaunchPreview,
 }: SecretEditorModalProps) {
   const reelLabelId = useId();
@@ -101,6 +108,10 @@ export function SecretEditorModal({
   const [uploadingTarget, setUploadingTarget] = useState<'clock' | 'card' | null>(
     null,
   );
+  const [pasteNotice, setPasteNotice] = useState<{
+    target: 'clock' | 'card';
+    text: string;
+  } | null>(null);
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -109,19 +120,23 @@ export function SecretEditorModal({
   const wasOpenRef = useRef(false);
   const clockFileInputRef = useRef<HTMLInputElement | null>(null);
   const cardFileInputRef = useRef<HTMLInputElement | null>(null);
+  const positionPadRef = useRef<HTMLDivElement | null>(null);
+  const draggingPadRef = useRef(false);
 
   useEffect(() => {
     if (!open) {
       wasOpenRef.current = false;
       return;
     }
-    const nextLocal = istIsoToLocalInput(config.targetIsoIst);
-    setDraft(config);
+    const source = initialDraftOverride ?? config;
+    const nextLocal = istIsoToLocalInput(source.targetIsoIst);
+    setDraft(source);
     setDateInput(nextLocal);
-    setAccentHexInput(config.accentColor);
-    setClockBgHexInput(config.clockBgColor);
-    setAutoSyncCopy(true);
+    setAccentHexInput(source.accentColor);
+    setClockBgHexInput(source.clockBgColor);
+    setAutoSyncCopy(!initialDraftOverride);
     setShowAdvanced(false);
+    setPasteNotice(null);
     setStatusMessage(null);
     setHasPublished(false);
     setPublishRun((n) => n + 1);
@@ -129,7 +144,7 @@ export function SecretEditorModal({
       dateController.setValue(nextLocal);
     }
     wasOpenRef.current = true;
-  }, [open, config, dateController]);
+  }, [open, config, initialDraftOverride, dateController]);
 
   const draftAccent = normalizeHexColor(draft.accentColor, '#EF4444');
   const publishSweepColors = useMemo(
@@ -226,6 +241,65 @@ export function SecretEditorModal({
     setDraft((prev) => ({ ...prev, clockBgColor: upper }));
   };
 
+  const processImageBlob = async (blob: Blob, target: 'clock' | 'card', successLabel: string) => {
+    setStatusMessage(null);
+    setPasteNotice(null);
+    setUploadingTarget(target);
+    try {
+      const compressed = await compressImageFileToDataUrl(blob, {
+        maxDimension: target === 'clock' ? 960 : 720,
+        maxLength: CELEBRATION_LIMITS.imageDataMax,
+      });
+      setDraft((prev) => ({
+        ...prev,
+        ...(target === 'clock'
+          ? { clockBgImage: compressed }
+          : { finalCardImage: compressed }),
+      }));
+      setPasteNotice({ target, text: successLabel });
+    } catch (err) {
+      setStatusMessage({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Could not process the image.',
+      });
+    } finally {
+      setUploadingTarget(null);
+    }
+  };
+
+  const applyPastedTextImage = async (rawText: string, target: 'clock' | 'card') => {
+    const trimmed = rawText.trim();
+    if (!trimmed) return false;
+    if (trimmed.startsWith('data:image/')) {
+      try {
+        const res = await fetch(trimmed);
+        const blob = await res.blob();
+        await processImageBlob(blob, target, 'Pasted & optimized');
+        return true;
+      } catch {
+        setStatusMessage({
+          type: 'error',
+          text: 'Could not decode pasted image data.',
+        });
+        return true;
+      }
+    }
+    if (/^https?:\/\/\S+$/i.test(trimmed) || /^\/[^\s]*$/.test(trimmed)) {
+      setDraft((prev) => ({
+        ...prev,
+        ...(target === 'clock'
+          ? { clockBgImage: trimmed }
+          : { finalCardImage: trimmed }),
+      }));
+      setPasteNotice({ target, text: 'Image URL pasted' });
+      return true;
+    }
+    return false;
+  };
+
   const handleImageFileSelect = async (
     e: ChangeEvent<HTMLInputElement>,
     target: 'clock' | 'card',
@@ -240,30 +314,114 @@ export function SecretEditorModal({
       });
       return;
     }
+    await processImageBlob(file, target, 'Uploaded & optimized');
+  };
 
+  const handleImagePaste = async (
+    e: ClipboardEvent<HTMLElement>,
+    target: 'clock' | 'card',
+  ) => {
+    const items = e.clipboardData?.items;
+    if (items) {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type.startsWith('image/')) {
+          const blob = item.getAsFile();
+          if (blob) {
+            e.preventDefault();
+            await processImageBlob(blob, target, 'Image pasted & optimized');
+            return;
+          }
+        }
+      }
+    }
+
+    const files = e.clipboardData?.files;
+    if (files && files.length > 0 && files[0].type.startsWith('image/')) {
+      e.preventDefault();
+      await processImageBlob(files[0], target, 'Image pasted & optimized');
+      return;
+    }
+
+    const text = e.clipboardData?.getData('text/plain') ?? '';
+    if (text.trim().startsWith('data:image/')) {
+      e.preventDefault();
+      await applyPastedTextImage(text, target);
+    }
+  };
+
+  const handleClipboardButtonPaste = async (target: 'clock' | 'card') => {
     setStatusMessage(null);
-    setUploadingTarget(target);
     try {
-      const compressed = await compressImageFileToDataUrl(file, {
-        maxDimension: target === 'clock' ? 960 : 720,
-        maxLength: CELEBRATION_LIMITS.imageDataMax,
+      if (navigator.clipboard?.read) {
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
+          const imageType = item.types.find((t) => t.startsWith('image/'));
+          if (imageType) {
+            const blob = await item.getType(imageType);
+            await processImageBlob(blob, target, 'Image pasted & optimized');
+            return;
+          }
+        }
+      }
+      if (navigator.clipboard?.readText) {
+        const text = await navigator.clipboard.readText();
+        const handled = await applyPastedTextImage(text, target);
+        if (handled) return;
+      }
+      setPasteNotice({
+        target,
+        text: 'No image found — press Ctrl+V / Cmd+V in the box.',
       });
-      setDraft((prev) => ({
-        ...prev,
-        ...(target === 'clock'
-          ? { clockBgImage: compressed }
-          : { finalCardImage: compressed }),
-      }));
-    } catch (err) {
-      setStatusMessage({
-        type: 'error',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Could not process the selected image.',
+    } catch {
+      setPasteNotice({
+        target,
+        text: 'Click the box and press Ctrl+V / Cmd+V to paste.',
       });
-    } finally {
-      setUploadingTarget(null);
+    }
+  };
+
+  const updateClockOffsetFromPad = (clientX: number, clientY: number) => {
+    const el = positionPadRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const nx = ((clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
+    const ny = ((clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
+    let nextX = clampClockOffset(
+      nx * CELEBRATION_LIMITS.clockOffsetXMax,
+      CELEBRATION_LIMITS.clockOffsetXMin,
+      CELEBRATION_LIMITS.clockOffsetXMax,
+    );
+    let nextY = clampClockOffset(
+      ny * CELEBRATION_LIMITS.clockOffsetYMax,
+      CELEBRATION_LIMITS.clockOffsetYMin,
+      CELEBRATION_LIMITS.clockOffsetYMax,
+    );
+    if (Math.abs(nextX) < 2) nextX = 0;
+    if (Math.abs(nextY) < 2) nextY = 0;
+    setDraft((prev) => ({
+      ...prev,
+      clockOffsetX: nextX,
+      clockOffsetY: nextY,
+    }));
+  };
+
+  const handlePadPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    draggingPadRef.current = true;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    updateClockOffsetFromPad(e.clientX, e.clientY);
+  };
+
+  const handlePadPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!draggingPadRef.current) return;
+    updateClockOffsetFromPad(e.clientX, e.clientY);
+  };
+
+  const handlePadPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    draggingPadRef.current = false;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
     }
   };
 
@@ -661,10 +819,14 @@ export function SecretEditorModal({
               </div>
             </div>
 
-            {/* Clock Background Image + Final Card Image Controls */}
+            {/* Clock Background Image + Final Card Image Controls (with Paste Support) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {/* Clock Background Image */}
-              <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 space-y-2.5">
+              <div
+                tabIndex={0}
+                onPaste={(e) => void handleImagePaste(e, 'clock')}
+                className="rounded-2xl bg-white/[0.04] border border-white/10 focus-within:border-white/35 focus:outline-none focus:border-white/35 p-3.5 space-y-2.5 transition-colors"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-white/85">
                     Clock Background Image (optional)
@@ -672,9 +834,10 @@ export function SecretEditorModal({
                   {draft.clockBgImage && (
                     <button
                       type="button"
-                      onClick={() =>
-                        setDraft((prev) => ({ ...prev, clockBgImage: '' }))
-                      }
+                      onClick={() => {
+                        setDraft((prev) => ({ ...prev, clockBgImage: '' }));
+                        setPasteNotice(null);
+                      }}
                       className="inline-flex items-center gap-1 text-[11px] text-white/65 hover:text-white cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" />
@@ -693,7 +856,7 @@ export function SecretEditorModal({
                   </div>
                 )}
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <input
                     ref={clockFileInputRef}
                     type="file"
@@ -705,35 +868,60 @@ export function SecretEditorModal({
                     type="button"
                     disabled={uploadingTarget === 'clock'}
                     onClick={() => clockFileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-medium text-white shrink-0 cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-medium text-white shrink-0 cursor-pointer transition-colors"
                   >
                     <ImagePlus className="w-3.5 h-3.5" />
                     <span>
-                      {uploadingTarget === 'clock' ? 'Optimizing…' : 'Upload Photo'}
+                      {uploadingTarget === 'clock' ? 'Optimizing…' : 'Upload'}
                     </span>
                   </button>
-                  <input
-                    type="url"
-                    aria-label="Clock background image URL"
-                    placeholder="or paste https:// image URL"
-                    value={
-                      draft.clockBgImage.startsWith('data:')
-                        ? ''
-                        : draft.clockBgImage
-                    }
-                    onChange={(e) =>
+                  <button
+                    type="button"
+                    disabled={uploadingTarget === 'clock'}
+                    onClick={() => void handleClipboardButtonPaste('clock')}
+                    className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-medium text-white shrink-0 cursor-pointer transition-colors"
+                  >
+                    <ClipboardPaste className="w-3.5 h-3.5" />
+                    <span>Paste</span>
+                  </button>
+                </div>
+
+                <input
+                  type="text"
+                  inputMode="url"
+                  aria-label="Clock background image URL or paste image"
+                  placeholder="Paste image (Ctrl+V) or https:// URL"
+                  value={
+                    draft.clockBgImage.startsWith('data:')
+                      ? ''
+                      : draft.clockBgImage
+                  }
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val.trim().startsWith('data:image/')) {
+                      void applyPastedTextImage(val, 'clock');
+                    } else {
                       setDraft((prev) => ({
                         ...prev,
-                        clockBgImage: e.target.value,
-                      }))
+                        clockBgImage: val,
+                      }));
                     }
-                    className="min-w-0 flex-1 h-8 px-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-white/45"
-                  />
-                </div>
+                  }}
+                  className="w-full h-8 px-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white placeholder:text-white/38 focus:outline-none focus:border-white/45"
+                />
+                {pasteNotice?.target === 'clock' && (
+                  <p className="text-[11px] text-emerald-300/90">
+                    {pasteNotice.text}
+                  </p>
+                )}
               </div>
 
               {/* Final Card Image */}
-              <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 space-y-2.5">
+              <div
+                tabIndex={0}
+                onPaste={(e) => void handleImagePaste(e, 'card')}
+                className="rounded-2xl bg-white/[0.04] border border-white/10 focus-within:border-white/35 focus:outline-none focus:border-white/35 p-3.5 space-y-2.5 transition-colors"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-white/85">
                     Final Card Image (optional)
@@ -741,9 +929,10 @@ export function SecretEditorModal({
                   {draft.finalCardImage && (
                     <button
                       type="button"
-                      onClick={() =>
-                        setDraft((prev) => ({ ...prev, finalCardImage: '' }))
-                      }
+                      onClick={() => {
+                        setDraft((prev) => ({ ...prev, finalCardImage: '' }));
+                        setPasteNotice(null);
+                      }}
                       className="inline-flex items-center gap-1 text-[11px] text-white/65 hover:text-white cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" />
@@ -762,7 +951,7 @@ export function SecretEditorModal({
                   </div>
                 )}
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <input
                     ref={cardFileInputRef}
                     type="file"
@@ -774,30 +963,200 @@ export function SecretEditorModal({
                     type="button"
                     disabled={uploadingTarget === 'card'}
                     onClick={() => cardFileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-medium text-white shrink-0 cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-medium text-white shrink-0 cursor-pointer transition-colors"
                   >
                     <ImagePlus className="w-3.5 h-3.5" />
                     <span>
-                      {uploadingTarget === 'card' ? 'Optimizing…' : 'Upload Photo'}
+                      {uploadingTarget === 'card' ? 'Optimizing…' : 'Upload'}
                     </span>
                   </button>
-                  <input
-                    type="url"
-                    aria-label="Final card image URL"
-                    placeholder="or paste https:// image URL"
-                    value={
-                      draft.finalCardImage.startsWith('data:')
-                        ? ''
-                        : draft.finalCardImage
-                    }
-                    onChange={(e) =>
+                  <button
+                    type="button"
+                    disabled={uploadingTarget === 'card'}
+                    onClick={() => void handleClipboardButtonPaste('card')}
+                    className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-medium text-white shrink-0 cursor-pointer transition-colors"
+                  >
+                    <ClipboardPaste className="w-3.5 h-3.5" />
+                    <span>Paste</span>
+                  </button>
+                </div>
+
+                <input
+                  type="text"
+                  inputMode="url"
+                  aria-label="Final card image URL or paste image"
+                  placeholder="Paste image (Ctrl+V) or https:// URL"
+                  value={
+                    draft.finalCardImage.startsWith('data:')
+                      ? ''
+                      : draft.finalCardImage
+                  }
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val.trim().startsWith('data:image/')) {
+                      void applyPastedTextImage(val, 'card');
+                    } else {
                       setDraft((prev) => ({
                         ...prev,
-                        finalCardImage: e.target.value,
-                      }))
+                        finalCardImage: val,
+                      }));
                     }
-                    className="min-w-0 flex-1 h-8 px-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-white/45"
-                  />
+                  }}
+                  className="w-full h-8 px-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white placeholder:text-white/38 focus:outline-none focus:border-white/45"
+                />
+                {pasteNotice?.target === 'card' && (
+                  <p className="text-[11px] text-emerald-300/90">
+                    {pasteNotice.text}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Main Clock Position Controls */}
+            <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-medium text-white/90">
+                  <Move className="w-3.5 h-3.5" style={{ color: draftSoftAccent }} />
+                  <span>Main Clock Position</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onStartLiveReposition(buildSanitizedDraft())}
+                  className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-white/10 hover:bg-white/18 border border-white/15 text-[11px] font-medium text-white cursor-pointer transition-colors"
+                >
+                  <Move className="w-3 h-3" />
+                  <span>Move on Live Screen</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-[1fr_1.2fr] gap-3.5 items-center">
+                {/* Interactive Mini Screen Drag Pad */}
+                <div
+                  ref={positionPadRef}
+                  onPointerDown={handlePadPointerDown}
+                  onPointerMove={handlePadPointerMove}
+                  onPointerUp={handlePadPointerUp}
+                  onPointerCancel={handlePadPointerUp}
+                  role="application"
+                  aria-label="Drag to reposition countdown clock"
+                  style={{ backgroundColor: draftClockBg }}
+                  className="relative h-28 w-full rounded-xl overflow-hidden border border-white/20 cursor-crosshair select-none touch-none"
+                >
+                  {safeClockBgPreview && (
+                    <img
+                      src={safeClockBgPreview}
+                      alt=""
+                      aria-hidden="true"
+                      className="absolute inset-0 w-full h-full object-cover opacity-55 pointer-events-none"
+                    />
+                  )}
+                  <div aria-hidden="true" className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-px bg-white/15 pointer-events-none" />
+                  <div aria-hidden="true" className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-px bg-white/15 pointer-events-none" />
+                  <div
+                    aria-hidden="true"
+                    className="absolute flex items-center gap-1 pointer-events-none"
+                    style={{
+                      left: `${50 + draft.clockOffsetX}%`,
+                      top: `${50 + draft.clockOffsetY}%`,
+                      transform: 'translate(-50%, -50%)',
+                    }}
+                  >
+                    {[0, 1, 2, 3].map((idx) => (
+                      <span
+                        key={idx}
+                        className="w-4 h-5 rounded-[3px] border border-white/40 shadow"
+                        style={{
+                          backgroundColor: idx === 3 ? draftAccent : 'rgba(18,22,34,0.9)',
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {/* Precision Sliders + Quick Anchors */}
+                <div className="space-y-2.5">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] text-white/75">
+                      <label htmlFor="clock-offset-x">Horizontal (X)</label>
+                      <span className="font-mono-tabular text-white/90">
+                        {draft.clockOffsetX > 0 ? '+' : ''}
+                        {draft.clockOffsetX}%
+                      </span>
+                    </div>
+                    <input
+                      id="clock-offset-x"
+                      type="range"
+                      min={CELEBRATION_LIMITS.clockOffsetXMin}
+                      max={CELEBRATION_LIMITS.clockOffsetXMax}
+                      step={0.5}
+                      value={draft.clockOffsetX}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          clockOffsetX: Number(e.target.value),
+                        }))
+                      }
+                      style={{ accentColor: draftAccent }}
+                      className="w-full h-1.5 rounded-full cursor-pointer"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] text-white/75">
+                      <label htmlFor="clock-offset-y">Vertical (Y)</label>
+                      <span className="font-mono-tabular text-white/90">
+                        {draft.clockOffsetY > 0 ? '+' : ''}
+                        {draft.clockOffsetY}%
+                      </span>
+                    </div>
+                    <input
+                      id="clock-offset-y"
+                      type="range"
+                      min={CELEBRATION_LIMITS.clockOffsetYMin}
+                      max={CELEBRATION_LIMITS.clockOffsetYMax}
+                      step={0.5}
+                      value={draft.clockOffsetY}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          clockOffsetY: Number(e.target.value),
+                        }))
+                      }
+                      style={{ accentColor: draftAccent }}
+                      className="w-full h-1.5 rounded-full cursor-pointer"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {[
+                      { label: 'Top', x: 0, y: -26 },
+                      { label: 'Center', x: 0, y: 0 },
+                      { label: 'Bottom', x: 0, y: 26 },
+                    ].map((preset) => {
+                      const active =
+                        draft.clockOffsetX === preset.x && draft.clockOffsetY === preset.y;
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              clockOffsetX: preset.x,
+                              clockOffsetY: preset.y,
+                            }))
+                          }
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-white/20 border-white/40 text-white'
+                              : 'bg-white/[0.05] border-white/12 text-white/70 hover:text-white hover:bg-white/10'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </div>

@@ -2,13 +2,15 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type FormEvent
 import { doc, onSnapshot } from 'firebase/firestore';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { ArrowLeft02Icon, SparklesIcon } from '@hugeicons/core-free-icons';
-import { Lock, X } from 'lucide-react';
+import { Check, Lock, Move, RotateCcw, X } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { clockAudio } from './audio/clockAudio';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import {
   CELEBRATION_DOC_PATH,
+  CELEBRATION_LIMITS,
+  clampClockOffset,
   DEFAULT_CELEBRATION_CONFIG,
   EDITOR_PASSCODE,
   formatIstDisplay,
@@ -81,13 +83,26 @@ export default function App() {
   );
   const [unlockedPasscode, setUnlockedPasscode] = useState('');
   const [clockBgImageBroken, setClockBgImageBroken] = useState(false);
+  const [repositioningClock, setRepositioningClock] = useState(false);
+  const [repositionDraft, setRepositionDraft] = useState<CelebrationConfig | null>(
+    null,
+  );
+  const [editorResumeDraft, setEditorResumeDraft] = useState<CelebrationConfig | null>(
+    null,
+  );
   const [firestoreError, setFirestoreError] = useState<Error | null>(null);
+  const dragStartRef = useRef<{
+    pointerX: number;
+    pointerY: number;
+    startOffX: number;
+    startOffY: number;
+  } | null>(null);
 
   if (firestoreError) {
     throw firestoreError;
   }
 
-  const activeConfig = previewOverride ?? celebrationConfig;
+  const activeConfig = repositionDraft ?? previewOverride ?? celebrationConfig;
 
   const accent = normalizeHexColor(activeConfig.accentColor, '#EF4444');
   const softAccent = getSoftAccentHex(accent);
@@ -146,7 +161,9 @@ export default function App() {
   const finalHourChimedRef = useRef(false);
   const wishIdRef = useRef(0);
   const wishTimersRef = useRef<Set<number>>(new Set());
-  const secretTapRef = useRef(0);
+  const secretTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+  const secretDownRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
+  const secretModalOpenedAtRef = useRef(0);
   const secretInputRef = useRef<HTMLInputElement | null>(null);
 
   const unlockAudio = useCallback(async (): Promise<boolean> => {
@@ -392,24 +409,77 @@ export default function App() {
     setPhase('countdown');
   }, []);
 
+  const openSecretPrompt = useCallback(() => {
+    secretTapRef.current = null;
+    secretDownRef.current = null;
+    secretModalOpenedAtRef.current = Date.now();
+    setSecretInput('');
+    setSecretError(false);
+    setSecretModalOpen(true);
+  }, []);
+
   const handleCloseSecretModal = useCallback(() => {
+    secretTapRef.current = null;
+    secretDownRef.current = null;
     setSecretModalOpen(false);
     setSecretInput('');
     setSecretError(false);
   }, []);
 
-  const handleSecretCornerTap = useCallback((e: PointerEvent<HTMLDivElement>) => {
-    if (e.button && e.button !== 0) return;
-    const now = e.timeStamp || performance.now();
-    if (secretTapRef.current > 0 && now - secretTapRef.current <= 420) {
-      secretTapRef.current = 0;
-      setSecretInput('');
-      setSecretError(false);
-      setSecretModalOpen(true);
-      return;
-    }
-    secretTapRef.current = now;
+  const handleSecretBackdropClick = useCallback(() => {
+    // Ignore the synthesized click event fired by the second tap that just opened this modal
+    if (Date.now() - secretModalOpenedAtRef.current < 420) return;
+    handleCloseSecretModal();
+  }, [handleCloseSecretModal]);
+
+  const handleSecretCornerPointerDown = useCallback((e: PointerEvent<HTMLDivElement>) => {
+    if (!e.isPrimary) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.stopPropagation();
+    secretDownRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      pointerId: e.pointerId,
+    };
   }, []);
+
+  const handleSecretCornerPointerUp = useCallback(
+    (e: PointerEvent<HTMLDivElement>) => {
+      if (!e.isPrimary) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.stopPropagation();
+
+      const down = secretDownRef.current;
+      secretDownRef.current = null;
+      if (down && down.pointerId === e.pointerId) {
+        const dragDist = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+        if (dragDist > 28) return;
+      }
+
+      const now = performance.now();
+      const prev = secretTapRef.current;
+      if (
+        prev &&
+        now - prev.time >= 45 &&
+        now - prev.time <= 600 &&
+        Math.hypot(e.clientX - prev.x, e.clientY - prev.y) <= 96
+      ) {
+        openSecretPrompt();
+        return;
+      }
+
+      secretTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+    },
+    [openSecretPrompt],
+  );
+
+  const handleSecretCornerPointerCancel = useCallback(() => {
+    secretDownRef.current = null;
+  }, []);
+
+  const handleSecretCornerDoubleClick = useCallback(() => {
+    openSecretPrompt();
+  }, [openSecretPrompt]);
 
   const handleSecretSubmit = useCallback(
     (e: FormEvent<HTMLFormElement>) => {
@@ -433,11 +503,80 @@ export default function App() {
 
   const handleCloseSecretEditor = useCallback(() => {
     setSecretEditorOpen(false);
+    setEditorResumeDraft(null);
+  }, []);
+
+  const handleStartLiveReposition = useCallback((draftConfig: CelebrationConfig) => {
+    setRepositionDraft(draftConfig);
+    setSecretEditorOpen(false);
+    setPhase('countdown');
+    setRepositioningClock(true);
+  }, []);
+
+  const handleClockDragDown = useCallback(
+    (e: PointerEvent<HTMLDivElement>) => {
+      if (!repositioningClock || !repositionDraft || e.button !== 0) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      dragStartRef.current = {
+        pointerX: e.clientX,
+        pointerY: e.clientY,
+        startOffX: repositionDraft.clockOffsetX,
+        startOffY: repositionDraft.clockOffsetY,
+      };
+    },
+    [repositioningClock, repositionDraft],
+  );
+
+  const handleClockDragMove = useCallback((e: PointerEvent<HTMLDivElement>) => {
+    const start = dragStartRef.current;
+    if (!start) return;
+    const dxPct = ((e.clientX - start.pointerX) / Math.max(1, window.innerWidth)) * 100;
+    const dyPct = ((e.clientY - start.pointerY) / Math.max(1, window.innerHeight)) * 100;
+    let nextX = clampClockOffset(
+      start.startOffX + dxPct,
+      CELEBRATION_LIMITS.clockOffsetXMin,
+      CELEBRATION_LIMITS.clockOffsetXMax,
+    );
+    let nextY = clampClockOffset(
+      start.startOffY + dyPct,
+      CELEBRATION_LIMITS.clockOffsetYMin,
+      CELEBRATION_LIMITS.clockOffsetYMax,
+    );
+    if (Math.abs(nextX) < 1.2) nextX = 0;
+    if (Math.abs(nextY) < 1.2) nextY = 0;
+    setRepositionDraft((prev) =>
+      prev ? { ...prev, clockOffsetX: nextX, clockOffsetY: nextY } : prev,
+    );
+  }, []);
+
+  const handleClockDragUp = useCallback((e: PointerEvent<HTMLDivElement>) => {
+    if (!dragStartRef.current) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    dragStartRef.current = null;
+  }, []);
+
+  const handleApplyReposition = useCallback(() => {
+    if (repositionDraft) {
+      setEditorResumeDraft(repositionDraft);
+    }
+    setRepositioningClock(false);
+    setRepositionDraft(null);
+    setSecretEditorOpen(true);
+  }, [repositionDraft]);
+
+  const handleCancelReposition = useCallback(() => {
+    setRepositioningClock(false);
+    setRepositionDraft(null);
+    setSecretEditorOpen(true);
   }, []);
 
   const handleLaunchPreviewFromEditor = useCallback(
     async (previewConfig: CelebrationConfig) => {
       setPreviewOverride(previewConfig);
+      setEditorResumeDraft(null);
       setSecretEditorOpen(false);
       setPhase('intro');
       if (soundEnabledRef.current) {
@@ -549,17 +688,21 @@ export default function App() {
       <StorybookParticles mode={particleMode} accentColor={accent} />
 
       {/* Celebratory Confetti Cannon on Final Card */}
-      {phase === 'card' && <BirthdayConfetti />}
+      {phase === 'card' && <BirthdayConfetti accentColor={accent} />}
 
       {/* Secret Top-Left Corner Double-Tap Zone */}
       {!secretModalOpen &&
         !secretEditorOpen &&
+        !repositioningClock &&
         !(phase !== 'countdown' && breakdown.totalSeconds > 0) && (
           <div
             aria-hidden="true"
             data-glass-skip=""
-            onPointerDown={handleSecretCornerTap}
-            className="fixed top-0 left-0 z-30 h-28 w-28 bg-transparent touch-manipulation"
+            onPointerDown={handleSecretCornerPointerDown}
+            onPointerUp={handleSecretCornerPointerUp}
+            onPointerCancel={handleSecretCornerPointerCancel}
+            onDoubleClick={handleSecretCornerDoubleClick}
+            className="fixed top-0 left-0 z-40 h-32 w-32 sm:h-36 sm:w-36 bg-transparent touch-manipulation select-none"
           />
         )}
 
@@ -591,9 +734,49 @@ export default function App() {
         />
       </div>
 
-      {/* Stage 1: Clean Full-Screen Split-Flap Countdown */}
+      {/* Stage 1: Clean Full-Screen Split-Flap Countdown (Repositionable) */}
       {phase === 'countdown' && (
-        <div className="relative z-20 w-full max-w-5xl mx-auto px-4 py-8 flex flex-col items-center text-center gap-6">
+        <>
+          {/* Center axis snap guides shown only during live reposition mode */}
+          {repositioningClock && (
+            <div aria-hidden="true" data-glass-skip="" className="fixed inset-0 z-15 pointer-events-none">
+              <div
+                className={`absolute inset-y-0 left-1/2 -translate-x-1/2 w-px transition-colors ${
+                  activeConfig.clockOffsetX === 0 ? 'bg-amber-400/75' : 'bg-white/20'
+                }`}
+              />
+              <div
+                className={`absolute inset-x-0 top-1/2 -translate-y-1/2 h-px transition-colors ${
+                  activeConfig.clockOffsetY === 0 ? 'bg-amber-400/75' : 'bg-white/20'
+                }`}
+              />
+            </div>
+          )}
+
+          <div
+            onPointerDown={handleClockDragDown}
+            onPointerMove={handleClockDragMove}
+            onPointerUp={handleClockDragUp}
+            onPointerCancel={handleClockDragUp}
+            style={{
+              transform: `translate3d(${activeConfig.clockOffsetX}vw, ${activeConfig.clockOffsetY}vh, 0)`,
+            }}
+            className={`relative z-20 w-full max-w-5xl mx-auto px-4 py-8 flex flex-col items-center text-center gap-6 ${
+              repositioningClock
+                ? 'cursor-grab active:cursor-grabbing touch-none ring-2 ring-dashed ring-amber-400/70 rounded-3xl bg-black/20'
+                : 'transition-transform duration-300 ease-out'
+            }`}
+          >
+            {repositioningClock && (
+              <div className="pointer-events-none inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300 bg-black/60 px-3 py-1 rounded-full border border-amber-400/40">
+                <Move className="w-3.5 h-3.5" />
+                <span className="tabular-nums">
+                  Drag clock · X {activeConfig.clockOffsetX > 0 ? '+' : ''}
+                  {activeConfig.clockOffsetX}% · Y {activeConfig.clockOffsetY > 0 ? '+' : ''}
+                  {activeConfig.clockOffsetY}%
+                </span>
+              </div>
+            )}
           {/* Subtle Accent & Gold Glow Behind Clock Tiles */}
           <div
             aria-hidden="true"
@@ -717,6 +900,41 @@ export default function App() {
             </div>
           )}
         </div>
+        </>
+      )}
+
+      {/* Live On-Screen Reposition Toolbar */}
+      {repositioningClock && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-3 py-2 rounded-2xl bg-[#130D12]/92 border border-white/15 backdrop-blur-md shadow-[0_18px_45px_rgba(0,0,0,0.65)]">
+          <button
+            type="button"
+            onClick={() =>
+              setRepositionDraft((prev) =>
+                prev ? { ...prev, clockOffsetX: 0, clockOffsetY: 0 } : prev,
+              )
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-white/80 hover:text-white hover:bg-white/10 cursor-pointer whitespace-nowrap"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Center</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleCancelReposition}
+            className="px-3 py-1.5 rounded-xl text-xs font-medium text-white/75 hover:text-white hover:bg-white/10 cursor-pointer whitespace-nowrap"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleApplyReposition}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold shadow cursor-pointer whitespace-nowrap"
+            style={{ backgroundColor: accent, color: contrastOnAccent }}
+          >
+            <Check className="w-3.5 h-3.5" />
+            <span>Done</span>
+          </button>
+        </div>
       )}
 
       {/* Stage 2: Celebration Intro */}
@@ -768,7 +986,11 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="secret-passcode-title"
-          onClick={handleCloseSecretModal}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              handleSecretBackdropClick();
+            }
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm px-4"
         >
           <form
@@ -841,8 +1063,10 @@ export default function App() {
       <SecretEditorModal
         open={secretEditorOpen}
         config={activeConfig}
+        initialDraftOverride={editorResumeDraft}
         unlockedPasscode={unlockedPasscode}
         onClose={handleCloseSecretEditor}
+        onStartLiveReposition={handleStartLiveReposition}
         onLaunchPreview={(previewConfig) =>
           void handleLaunchPreviewFromEditor(previewConfig)
         }

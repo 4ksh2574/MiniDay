@@ -49,6 +49,12 @@ service cloud.firestore {
         (val == '' || val.matches('^(https?://|/|data:image/(png|jpeg|jpg|webp|gif);base64,).*$'));
     }
 
+    function isValidClockOffset(val) {
+      return (val is int || val is float) &&
+        val >= -35 &&
+        val <= 35;
+    }
+
     function isValidCelebrationSettings(data) {
       return data.keys().hasAll([
           'targetIsoIst',
@@ -66,6 +72,8 @@ service cloud.firestore {
           'clockBgColor',
           'clockBgImage',
           'finalCardImage',
+          'clockOffsetX',
+          'clockOffsetY',
           'updatedAt'
         ]) &&
         data.keys().hasOnly([
@@ -84,6 +92,8 @@ service cloud.firestore {
           'clockBgColor',
           'clockBgImage',
           'finalCardImage',
+          'clockOffsetX',
+          'clockOffsetY',
           'updatedAt'
         ]) &&
         data.targetIsoIst is string &&
@@ -103,6 +113,8 @@ service cloud.firestore {
         isValidHexColor(data.clockBgColor) &&
         isValidOptionalImage(data.clockBgImage) &&
         isValidOptionalImage(data.finalCardImage) &&
+        isValidClockOffset(data.clockOffsetX) &&
+        isValidClockOffset(data.clockOffsetY) &&
         data.updatedAt is timestamp &&
         data.updatedAt == request.time;
     }
@@ -148,6 +160,8 @@ service cloud.firestore {
           'clockBgColor',
           'clockBgImage',
           'finalCardImage',
+          'clockOffsetX',
+          'clockOffsetY',
           'updatedAt'
         ]) &&
         hasValidPublishToken();
