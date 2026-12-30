@@ -13,6 +13,7 @@ import {
   ChevronUp,
   ClipboardPaste,
   Clock,
+  Crop,
   ImagePlus,
   Move,
   Palette,
@@ -26,6 +27,7 @@ import {
   GlassDateReel,
 } from '@/components/liquid-glass';
 import { db, handleFirestoreError, OperationType } from '../firebase';
+import { ImageEditorModal } from './ImageEditorModal';
 import {
   buildAutoCopyForOccasion,
   CELEBRATION_DOC_PATH,
@@ -108,6 +110,9 @@ export function SecretEditorModal({
   const [uploadingTarget, setUploadingTarget] = useState<'clock' | 'card' | null>(
     null,
   );
+  const [editingTarget, setEditingTarget] = useState<'clock' | 'card' | null>(
+    null,
+  );
   const [pasteNotice, setPasteNotice] = useState<{
     target: 'clock' | 'card';
     text: string;
@@ -122,10 +127,38 @@ export function SecretEditorModal({
   const cardFileInputRef = useRef<HTMLInputElement | null>(null);
   const positionPadRef = useRef<HTMLDivElement | null>(null);
   const draggingPadRef = useRef(false);
+  const rawObjectUrlsRef = useRef<{ clock: string | null; card: string | null }>({
+    clock: null,
+    card: null,
+  });
+
+  const revokeRawUrl = (target: 'clock' | 'card') => {
+    const existing = rawObjectUrlsRef.current[target];
+    if (existing) {
+      URL.revokeObjectURL(existing);
+      rawObjectUrlsRef.current[target] = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (rawObjectUrlsRef.current.clock) {
+        URL.revokeObjectURL(rawObjectUrlsRef.current.clock);
+        rawObjectUrlsRef.current.clock = null;
+      }
+      if (rawObjectUrlsRef.current.card) {
+        URL.revokeObjectURL(rawObjectUrlsRef.current.card);
+        rawObjectUrlsRef.current.card = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) {
       wasOpenRef.current = false;
+      setEditingTarget(null);
+      revokeRawUrl('clock');
+      revokeRawUrl('card');
       return;
     }
     const source = initialDraftOverride ?? config;
@@ -139,6 +172,7 @@ export function SecretEditorModal({
     setPasteNotice(null);
     setStatusMessage(null);
     setHasPublished(false);
+    setEditingTarget(null);
     setPublishRun((n) => n + 1);
     if (wasOpenRef.current) {
       dateController.setValue(nextLocal);
@@ -250,13 +284,15 @@ export function SecretEditorModal({
         maxDimension: target === 'clock' ? 960 : 720,
         maxLength: CELEBRATION_LIMITS.imageDataMax,
       });
+      revokeRawUrl(target);
+      rawObjectUrlsRef.current[target] = URL.createObjectURL(blob);
       setDraft((prev) => ({
         ...prev,
         ...(target === 'clock'
           ? { clockBgImage: compressed }
           : { finalCardImage: compressed }),
       }));
-      setPasteNotice({ target, text: successLabel });
+      setPasteNotice({ target, text: `${successLabel} — tap Edit to crop or rotate` });
     } catch (err) {
       setStatusMessage({
         type: 'error',
@@ -288,6 +324,7 @@ export function SecretEditorModal({
       }
     }
     if (/^https?:\/\/\S+$/i.test(trimmed) || /^\/[^\s]*$/.test(trimmed)) {
+      revokeRawUrl(target);
       setDraft((prev) => ({
         ...prev,
         ...(target === 'clock'
@@ -434,6 +471,9 @@ export function SecretEditorModal({
     setDateInput(defaultLocal);
     setAccentHexInput(DEFAULT_CELEBRATION_CONFIG.accentColor);
     setClockBgHexInput(DEFAULT_CELEBRATION_CONFIG.clockBgColor);
+    revokeRawUrl('clock');
+    revokeRawUrl('card');
+    setEditingTarget(null);
     setAutoSyncCopy(true);
     setStatusMessage(null);
     setHasPublished(false);
@@ -500,7 +540,13 @@ export function SecretEditorModal({
     });
   };
 
+  const editorSourceUrl = editingTarget
+    ? rawObjectUrlsRef.current[editingTarget] ??
+      (editingTarget === 'clock' ? safeClockBgPreview : safeFinalCardPreview)
+    : '';
+
   return (
+    <>
     <div
       role="dialog"
       aria-modal="true"
@@ -835,6 +881,7 @@ export function SecretEditorModal({
                     <button
                       type="button"
                       onClick={() => {
+                        revokeRawUrl('clock');
                         setDraft((prev) => ({ ...prev, clockBgImage: '' }));
                         setPasteNotice(null);
                       }}
@@ -847,13 +894,24 @@ export function SecretEditorModal({
                 </div>
 
                 {safeClockBgPreview && (
-                  <div className="relative h-20 w-full rounded-xl overflow-hidden border border-white/15 bg-black/40">
+                  <button
+                    type="button"
+                    onClick={() => setEditingTarget('clock')}
+                    title="Click to crop, rotate, or adjust"
+                    className="group relative block h-20 w-full rounded-xl overflow-hidden border border-white/15 bg-black/40 cursor-pointer"
+                  >
                     <img
                       src={safeClockBgPreview}
                       alt="Clock background preview"
                       className="w-full h-full object-cover"
                     />
-                  </div>
+                    <span className="absolute inset-0 bg-black/0 group-hover:bg-black/45 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all">
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-black/75 text-[11px] font-medium text-white border border-white/20">
+                        <Crop className="w-3 h-3" />
+                        <span>Edit</span>
+                      </span>
+                    </span>
+                  </button>
                 )}
 
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -884,6 +942,17 @@ export function SecretEditorModal({
                     <ClipboardPaste className="w-3.5 h-3.5" />
                     <span>Paste</span>
                   </button>
+                  {safeClockBgPreview && (
+                    <button
+                      type="button"
+                      disabled={uploadingTarget === 'clock'}
+                      onClick={() => setEditingTarget('clock')}
+                      className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl bg-white/16 hover:bg-white/24 border border-white/25 text-xs font-medium text-white shrink-0 cursor-pointer transition-colors"
+                    >
+                      <Crop className="w-3.5 h-3.5" style={{ color: draftSoftAccent }} />
+                      <span>Edit</span>
+                    </button>
+                  )}
                 </div>
 
                 <input
@@ -901,6 +970,7 @@ export function SecretEditorModal({
                     if (val.trim().startsWith('data:image/')) {
                       void applyPastedTextImage(val, 'clock');
                     } else {
+                      revokeRawUrl('clock');
                       setDraft((prev) => ({
                         ...prev,
                         clockBgImage: val,
@@ -930,6 +1000,7 @@ export function SecretEditorModal({
                     <button
                       type="button"
                       onClick={() => {
+                        revokeRawUrl('card');
                         setDraft((prev) => ({ ...prev, finalCardImage: '' }));
                         setPasteNotice(null);
                       }}
@@ -942,13 +1013,24 @@ export function SecretEditorModal({
                 </div>
 
                 {safeFinalCardPreview && (
-                  <div className="relative h-20 w-full rounded-xl overflow-hidden border border-white/15 bg-black/40 flex items-center justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setEditingTarget('card')}
+                    title="Click to crop, rotate, or adjust"
+                    className="group relative block h-20 w-full rounded-xl overflow-hidden border border-white/15 bg-black/40 cursor-pointer"
+                  >
                     <img
                       src={safeFinalCardPreview}
                       alt="Final card photo preview"
                       className="w-full h-full object-cover"
                     />
-                  </div>
+                    <span className="absolute inset-0 bg-black/0 group-hover:bg-black/45 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all">
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-black/75 text-[11px] font-medium text-white border border-white/20">
+                        <Crop className="w-3 h-3" />
+                        <span>Edit</span>
+                      </span>
+                    </span>
+                  </button>
                 )}
 
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -979,6 +1061,17 @@ export function SecretEditorModal({
                     <ClipboardPaste className="w-3.5 h-3.5" />
                     <span>Paste</span>
                   </button>
+                  {safeFinalCardPreview && (
+                    <button
+                      type="button"
+                      disabled={uploadingTarget === 'card'}
+                      onClick={() => setEditingTarget('card')}
+                      className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl bg-white/16 hover:bg-white/24 border border-white/25 text-xs font-medium text-white shrink-0 cursor-pointer transition-colors"
+                    >
+                      <Crop className="w-3.5 h-3.5" style={{ color: draftSoftAccent }} />
+                      <span>Edit</span>
+                    </button>
+                  )}
                 </div>
 
                 <input
@@ -996,6 +1089,7 @@ export function SecretEditorModal({
                     if (val.trim().startsWith('data:image/')) {
                       void applyPastedTextImage(val, 'card');
                     } else {
+                      revokeRawUrl('card');
                       setDraft((prev) => ({
                         ...prev,
                         finalCardImage: val,
@@ -1415,5 +1509,32 @@ export function SecretEditorModal({
         </div>
       </form>
     </div>
+
+    <ImageEditorModal
+      open={editingTarget !== null && Boolean(editorSourceUrl)}
+      sourceUrl={editorSourceUrl}
+      targetLabel={
+        editingTarget === 'clock' ? 'Clock Background Image' : 'Final Card Photo'
+      }
+      maxOutputDimension={editingTarget === 'clock' ? 960 : 720}
+      defaultAspect={editingTarget === 'card' ? '1:1' : 'free'}
+      accentColor={draftAccent}
+      onCancel={() => setEditingTarget(null)}
+      onApply={(dataUrl, editedBlob) => {
+        if (!editingTarget) return;
+        const target = editingTarget;
+        revokeRawUrl(target);
+        rawObjectUrlsRef.current[target] = URL.createObjectURL(editedBlob);
+        setDraft((prev) => ({
+          ...prev,
+          ...(target === 'clock'
+            ? { clockBgImage: dataUrl }
+            : { finalCardImage: dataUrl }),
+        }));
+        setPasteNotice({ target, text: 'Edits applied & optimized' });
+        setEditingTarget(null);
+      }}
+    />
+    </>
   );
 }
